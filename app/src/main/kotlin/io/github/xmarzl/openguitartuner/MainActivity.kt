@@ -30,7 +30,8 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val prefs = getPreferences(MODE_PRIVATE)
-        tuning = Tuning.ALL.getOrElse(prefs.getInt(KEY_TUNING, 0)) { Tuning.ALL.first() }
+        val savedName = prefs.getString(KEY_TUNING, null)
+        tuning = Tuning.ALL.firstOrNull { it.name == savedName } ?: Tuning.ALL.first()
         referenceHz = prefs.getInt(KEY_REFERENCE, 440).coerceIn(MIN_REFERENCE, MAX_REFERENCE)
 
         view = TunerView(this)
@@ -117,7 +118,13 @@ class MainActivity : Activity() {
             return
         }
         val match = tuning.nearest(hz, referenceHz.toFloat())
-        view.showPitch(hz, match.stringIndex, match.cents)
+        if (tuning.isChromatic) {
+            // No fixed strings: show the detected note between its neighbours.
+            view.stringLabels = (match.note - 2..match.note + 3).map { Tuning.noteName(it) }
+            view.showPitch(hz, 2, match.cents)
+        } else {
+            view.showPitch(hz, match.stringIndex, match.cents)
+        }
     }
 
     private fun applySettings() {
@@ -127,12 +134,15 @@ class MainActivity : Activity() {
     }
 
     private fun chooseTuning() {
-        val names = Tuning.ALL.map { "${it.name}  ·  ${it.labels().joinToString(" ")}" }.toTypedArray()
+        val names = Tuning.ALL.map {
+            val detail = if (it.isChromatic) getString(R.string.all_notes) else it.labels().joinToString(" ")
+            "${it.name}  ·  $detail"
+        }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(R.string.dialog_tuning)
             .setSingleChoiceItems(names, Tuning.ALL.indexOf(tuning)) { dialog, which ->
                 tuning = Tuning.ALL[which]
-                getPreferences(MODE_PRIVATE).edit().putInt(KEY_TUNING, which).apply()
+                getPreferences(MODE_PRIVATE).edit().putString(KEY_TUNING, tuning.name).apply()
                 applySettings()
                 dialog.dismiss()
             }
@@ -181,7 +191,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_MIC = 1
-        const val KEY_TUNING = "tuning"
+        const val KEY_TUNING = "tuning_name"
         const val KEY_REFERENCE = "reference"
         const val MIN_REFERENCE = 415
         const val MAX_REFERENCE = 466

@@ -3,6 +3,7 @@ package io.github.xmarzl.openguitartuner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sin
@@ -65,5 +66,29 @@ class PitchDetectorTest {
         assertEquals(1, match.stringIndex)
         assertEquals(31.2f, match.cents, 0.5f)
         assertEquals("A2", standard.labels()[1])
+    }
+
+    @Test
+    fun chromaticMatchesAnyNote() {
+        val chromatic = Tuning.ALL.first { it.isChromatic }
+        val match = chromatic.nearest(Tuning.frequency(61, 440f) * 1.01f, 440f) // sharp C♯4
+        assertEquals(61, match.note)
+        assertEquals(17.2f, match.cents, 0.5f)
+    }
+
+    @Test
+    fun openTuningsCoverAllKeys() {
+        fun notes(name: String) = Tuning.ALL.first { it.name == name }.labels().joinToString(" ")
+        assertEquals("D2 A2 D3 F♯3 A3 D4", notes("Open D-Dur"))
+        assertEquals("D2 A2 D3 F3 A3 D4", notes("Open D-Moll"))
+        assertEquals("D2 G2 D3 G3 B3 D4", notes("Open G-Dur"))
+        assertEquals("E2 A2 E3 A3 C4 E4", notes("Open A-Moll"))
+        assertEquals("E2 B2 E3 G♯3 B3 E4", notes("Open E-Dur"))
+        assertEquals("E♭2 B♭2 E♭3 G3 B♭3 E♭4", notes("Open E♭-Dur"))
+        assertEquals("C♯2 G♯2 C♯3 E3 G♯3 C♯4", notes("Open C♯-Moll"))
+        assertEquals(24, Tuning.ALL.count { it.name.startsWith("Open ") })
+        assertEquals(Tuning.ALL.size, Tuning.ALL.map { it.name }.distinct().size)
+        // Nothing tighter than standard tuning's top string or absurdly slack.
+        for (t in Tuning.ALL) for (n in t.notes) assertTrue(t.name, n in 34..64)
     }
 }

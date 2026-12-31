@@ -19,4 +19,5 @@
     <string name="update_current">App ist aktuell</string>
     <string name="update_failed">Update-Suche fehlgeschlagen</string>
     <string name="update_debug">Debug-Build – keine Updates</string>
+    <string name="all_notes">alle Töne</string>
 </resources>
