@@ -33,8 +33,8 @@ class PickerView(
     private val dp = resources.displayMetrics.density
 
     init {
-        // Veil of paper over the tuner so the panel stands out.
-        setBackgroundColor((Watercolor.PAPER and 0xFFFFFF) or (0xD0 shl 24))
+        // Dim the tuner so the panel stands out.
+        setBackgroundColor(withAlpha(Watercolor.INK, 0x73))
         setOnClickListener { dismiss() }
 
         val panel = LinearLayout(context).apply {

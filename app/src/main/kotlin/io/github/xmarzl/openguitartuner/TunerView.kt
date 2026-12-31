@@ -18,7 +18,7 @@ import kotlin.random.Random
 
 /**
  * The whole tuner screen, painted in a watercolour style: a top bar (tuning, reference pitch),
- * a vertical red–yellow–green–yellow–red strip with a position bar, and the string row.
+ * a full-screen red–yellow–green–yellow–red wash with a position bar, and the string row.
  */
 class TunerView(context: Context) : View(context) {
 
@@ -59,6 +59,7 @@ class TunerView(context: Context) : View(context) {
     private val strip = RectF()
     private var stringsY = 0f
     private var stringRadius = 0f
+    private var numberSize = 0f
 
     private var frequency: Float? = null
     private var activeString = -1
@@ -110,11 +111,9 @@ class TunerView(context: Context) : View(context) {
 
         stringRadius = minOf(21 * dp, (w - 32 * dp) / 6 * 0.42f)
         stringsY = h - insetBottom - 40 * dp - stringRadius
-        val stripW = minOf(w * 0.5f, 230 * dp)
-        strip.set(
-            (w - stripW) / 2, leftChip.bottom + 30 * dp,
-            (w + stripW) / 2, stringsY - stringRadius - 62 * dp
-        )
+        // The colour scale fills the whole screen; this is the part the bar travels through.
+        strip.set(0f, leftChip.bottom + 30 * dp, w, stringsY - stringRadius - 62 * dp)
+        numberSize = minOf(w * 0.5f, 230 * dp) * 0.27f
 
         background?.recycle()
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -131,36 +130,21 @@ class TunerView(context: Context) : View(context) {
         val grain = wc.grainShader(rnd)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // Paper with a few very pale stains.
+        // The whole screen is one wash: red – yellow – green – yellow – red. Outside the bar's
+        // range the red simply continues behind the top bar and the strings.
         c.drawColor(Watercolor.PAPER)
-        val stains = intArrayOf(0x7FA8C9, 0xE3A6A1, 0xEEC65A, 0x9CC5A1)
-        for (i in 0 until 7) {
-            val r = w * (0.25f + rnd.nextFloat() * 0.35f)
-            val x = rnd.nextFloat() * w
-            val y = rnd.nextFloat() * h
-            val color = stains[i % stains.size]
-            p.shader = RadialGradient(
-                x, y, r, (0x16 shl 24) or color, color, Shader.TileMode.CLAMP
-            )
-            c.drawCircle(x, y, r, p)
-        }
-        p.shader = grain
-        p.alpha = 255
-        c.drawRect(0f, 0f, w, h, p)
-        p.shader = null
-
-        // Top bar washes.
-        wc.wash(c, leftChip, 22 * dp, null, 0x7FA8C9, 0.62f, grain, rnd)
-        wc.wash(c, rightChip, 22 * dp, null, 0xB59AC6, 0.62f, grain, rnd)
-
-        // The tuning strip: red – yellow – green – yellow – red.
         val gradient = LinearGradient(
             0f, strip.top, 0f, strip.bottom,
             intArrayOf(RED, RED, ORANGE, YELLOW, GREEN, GREEN, YELLOW, ORANGE, RED, RED),
             floatArrayOf(0f, 0.10f, 0.24f, 0.35f, 0.45f, 0.55f, 0.65f, 0.76f, 0.90f, 1f),
             Shader.TileMode.CLAMP
         )
-        wc.wash(c, strip, 30 * dp, gradient, 0, 0.82f, grain, rnd)
+        val bleed = 40 * dp // keeps the wash's wobbly edge off screen
+        wc.wash(c, RectF(-bleed, -bleed, w + bleed, h + bleed), 0f, gradient, 0, 0.86f, grain, rnd)
+
+        // Top bar: lighter patches, as if pigment had been lifted off with a wet brush.
+        wc.wash(c, leftChip, 22 * dp, null, LIFT, 0.3f, grain, rnd)
+        wc.wash(c, rightChip, 22 * dp, null, LIFT, 0.3f, grain, rnd)
 
         // String dots.
         val slot = (w - 32 * dp) / 6
@@ -168,7 +152,7 @@ class TunerView(context: Context) : View(context) {
         for (i in 0 until 6) {
             val cx = 16 * dp + slot * (i + 0.5f)
             dot.set(cx - stringRadius, stringsY - stringRadius, cx + stringRadius, stringsY + stringRadius)
-            wc.wash(c, dot, stringRadius, null, 0xD9B77A, 0.5f, grain, rnd)
+            wc.wash(c, dot, stringRadius, null, LIFT, 0.3f, grain, rnd)
         }
     }
 
@@ -188,13 +172,13 @@ class TunerView(context: Context) : View(context) {
         if (hint.isNotEmpty() && frequency == null) {
             textPaint.typeface = serifItalic
             textPaint.textSize = 15 * dp
-            textPaint.color = withAlpha(INK, 150)
+            textPaint.color = withAlpha(INK, 190)
             canvas.drawText(hint, width / 2f, strip.bottom + 44 * dp, textPaint)
         }
         if (footer.isNotEmpty()) {
             textPaint.typeface = serifItalic
             textPaint.textSize = 13 * dp
-            textPaint.color = withAlpha(INK, 170)
+            textPaint.color = withAlpha(INK, 200)
             textPaint.isUnderlineText = true
             val maxWidth = width - 24 * dp
             val measured = textPaint.measureText(footer)
@@ -225,14 +209,14 @@ class TunerView(context: Context) : View(context) {
         barPaint.strokeWidth = 1.3f * dp
         for (i in -4..4) {
             val y = strip.centerY() - i * strip.height() / 10
-            val len = if (i == 0) 12 * dp else 7 * dp
-            barPaint.color = withAlpha(INK, if (i == 0) 150 else 70)
-            c.drawLine(strip.left - 12 * dp - len, y, strip.left - 12 * dp, y, barPaint)
-            c.drawLine(strip.right + 12 * dp, y, strip.right + 12 * dp + len, y, barPaint)
+            val len = if (i == 0) 20 * dp else 11 * dp
+            barPaint.color = withAlpha(INK, if (i == 0) 170 else 90)
+            c.drawLine(0f, y, len, y, barPaint)
+            c.drawLine(width - len, y, width.toFloat(), y, barPaint)
         }
         textPaint.typeface = serifItalic
         textPaint.textSize = 13 * dp
-        textPaint.color = withAlpha(INK, 140)
+        textPaint.color = withAlpha(INK, 170)
         c.drawText(labelHigh, width / 2f, strip.top - 9 * dp, textPaint)
         c.drawText(labelLow, width / 2f, strip.bottom + 18 * dp, textPaint)
     }
@@ -250,8 +234,9 @@ class TunerView(context: Context) : View(context) {
             val y = strip.top + barPos * strip.height()
             val inTune = active && abs(cents) <= IN_TUNE_CENTS
             val color = if (inTune) INK_GREEN else INK
-            val left = strip.left - 9 * dp
-            val right = strip.right + 9 * dp
+            // Across the whole screen; the round ends stay off screen.
+            val left = -12 * dp
+            val right = width + 12 * dp
             // Two overlapping strokes give the bar a brushed, uneven density.
             barPaint.color = withAlpha(color, (150 * barAlpha).toInt())
             barPaint.strokeWidth = 9 * dp
@@ -268,7 +253,7 @@ class TunerView(context: Context) : View(context) {
         val hz = frequency
         val text = if (hz != null) String.format(Locale.getDefault(), "%.1f", hz) else "–"
         val cx = strip.centerX()
-        val size = strip.width() * 0.25f
+        val size = numberSize
         val baseline = strip.centerY() + size * 0.34f
 
         textPaint.typeface = serifBold
@@ -336,5 +321,6 @@ class TunerView(context: Context) : View(context) {
         const val ORANGE = 0xFFE08A4F.toInt()
         const val YELLOW = 0xFFEEC65A.toInt()    // gamboge
         const val GREEN = 0xFF7FB56A.toInt()     // sap green
+        const val LIFT = 0xFFF6E3                // lifted pigment
     }
 }
