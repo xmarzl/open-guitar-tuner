@@ -18,4 +18,7 @@
     <string name="update_failed">Update-Suche fehlgeschlagen</string>
     <string name="update_debug">Debug-Build – keine Updates</string>
     <string name="all_notes">alle Töne</string>
+    <string name="update_allow">Installation erlauben, dann hier tippen</string>
+    <string name="update_install_failed">Update fehlgeschlagen (%1$s) – tippen zum Herunterladen</string>
+    <string name="update_no_answer">keine Antwort</string>
 </resources>

@@ -20,7 +20,7 @@ class MainActivity : Activity() {
     private lateinit var view: TunerView
     private var picker: PickerView? = null
     private val engine = AudioEngine(::onPitch)
-    private val updater by lazy { Updater(applicationContext, ::showUpdateStatus) }
+    private val updater by lazy { Updater(applicationContext, ::startActivity, ::showUpdateStatus) }
 
     private var tuning = Tuning.ALL.first()
     private var referenceHz = 440
@@ -59,6 +59,12 @@ class MainActivity : Activity() {
         if (BuildConfig.DEBUG) {
             // Debug builds are signed with a different key and cannot be updated.
             showUpdateStatus(getString(R.string.update_debug))
+            return
+        }
+        val download = updater.manualDownloadUrl
+        if (download != null) {
+            // Installing from inside the app failed: let the browser fetch the APK instead.
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(download)))
         } else {
             updater.checkAndInstall(manual = true)
         }
@@ -74,6 +80,11 @@ class MainActivity : Activity() {
         } else {
             view.hint = getString(R.string.hint_permission)
         }
+    }
+
+    override fun onDestroy() {
+        if (!BuildConfig.DEBUG) updater.release()
+        super.onDestroy()
     }
 
     override fun onPause() {

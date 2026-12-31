@@ -5,9 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import org.json.JSONObject
 import java.io.File
@@ -37,26 +39,45 @@ object Version {
  * running app, downloads its APK and hands it to the system installer.
  *
  * [onStatus] is called on the main thread with a short status text, or null when idle.
+ * [launch] starts an activity from the visible screen (the installer's confirmation dialog).
  */
-class Updater(private val context: Context, private val onStatus: (String?) -> Unit) {
-
+class Updater(
+    private val context: Context,
+    private val launch: (Intent) -> Unit,
+    private val onStatus: (String?) -> Unit,
+) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
     private var running = false
 
+    /** Set when installing failed: where the user can fetch the APK by hand instead. */
+    var manualDownloadUrl: String? = null
+        private set
+
+    private val installTimeout = Runnable {
+        failed(context.getString(R.string.update_no_answer))
+    }
+
+    init {
+        current = this
+    }
+
+    fun release() {
+        if (current === this) current = null
+        mainHandler.removeCallbacksAndMessages(null)
+    }
+
     /** [manual] checks report every outcome; automatic ones stay quiet unless there is an update. */
     fun checkAndInstall(manual: Boolean = false) {
         if (running) return
         running = true
+        manualDownloadUrl = null
         if (manual) status(context.getString(R.string.update_checking))
         thread(name = "updater") {
             try {
                 val updating = run()
-                if (updating) {
-                    // On success the system replaces the app; otherwise (declined) fall back.
-                    status(null, delayMs = 30_000)
-                } else if (manual) {
+                if (!updating && manual) {
                     status(context.getString(R.string.update_current))
                     status(null, delayMs = 4_000)
                 }
@@ -83,16 +104,37 @@ class Updater(private val context: Context, private val onStatus: (String?) -> U
             .map { assets.getJSONObject(it) }
             .firstOrNull { it.getString("name").endsWith(".apk") }
             ?.getString("browser_download_url") ?: return false
+        pendingUrl = apkUrl
+
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            // The user first has to allow this app to install updates at all.
+            status(context.getString(R.string.update_allow))
+            mainHandler.post {
+                launch(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName))
+                )
+            }
+            return true
+        }
 
         status(context.getString(R.string.update_downloading, tag))
         val apk = File(context.cacheDir, "update.apk")
         open(apkUrl).inputStream.use { input -> apk.outputStream().use { input.copyTo(it) } }
 
         status(context.getString(R.string.update_installing, tag))
-        install(apk)
-        apk.delete()
+        try {
+            install(apk)
+            mainHandler.postDelayed(installTimeout, 25_000)
+        } catch (e: Exception) {
+            Log.w(TAG, "Install failed", e)
+            failed(e.message ?: e.javaClass.simpleName)
+        } finally {
+            apk.delete()
+        }
         return true
     }
+
+    private var pendingUrl: String? = null
 
     private fun open(url: String): HttpURLConnection {
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -126,25 +168,60 @@ class Updater(private val context: Context, private val onStatus: (String?) -> U
         }
     }
 
+    /** The installer's answer, delivered through [UpdateReceiver] on the main thread. */
+    private fun onInstallerResult(intent: Intent) {
+        mainHandler.removeCallbacks(installTimeout)
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirm == null) {
+                    failed("no confirmation")
+                } else {
+                    try {
+                        launch(confirm)
+                    } catch (e: Exception) {
+                        failed(e.message ?: e.javaClass.simpleName)
+                    }
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> status(null)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> status(null) // declined by the user
+            else -> failed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?")
+        }
+    }
+
+    private fun failed(reason: String) {
+        Log.w(TAG, "Install failed: $reason")
+        manualDownloadUrl = pendingUrl
+        status(context.getString(R.string.update_install_failed, reason.take(60)))
+    }
+
     private fun status(text: String?, delayMs: Long = 0) {
         mainHandler.postDelayed({ onStatus(text) }, delayMs)
     }
 
-    private companion object {
-        const val TAG = "Updater"
-    }
-}
+    companion object {
+        private const val TAG = "Updater"
+        private var current: Updater? = null
 
-/** Receives the installer's result; shows the system confirmation dialog when one is needed. */
-class UpdateReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+        fun dispatchInstallerResult(context: Context, intent: Intent) {
+            val updater = current
+            if (updater != null) {
+                updater.onInstallerResult(intent)
+                return
+            }
+            // App screen is gone: still try to show the confirmation dialog.
             @Suppress("DEPRECATION")
             val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
             context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } else if (status != PackageInstaller.STATUS_SUCCESS) {
-            Log.w("Updater", "Install failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
         }
+    }
+}
+
+/** Receives the installer's result and passes it on to the [Updater]. */
+class UpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Updater.dispatchInstallerResult(context, intent)
     }
 }

@@ -196,6 +196,9 @@ class TunerView(context: Context) : View(context) {
             textPaint.textSize = 13 * dp
             textPaint.color = withAlpha(INK, 170)
             textPaint.isUnderlineText = true
+            val maxWidth = width - 24 * dp
+            val measured = textPaint.measureText(footer)
+            if (measured > maxWidth) textPaint.textSize *= maxWidth / measured
             canvas.drawText(footer, width / 2f, height - insetBottom - 11 * dp, textPaint)
             textPaint.isUnderlineText = false
         }
