@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.random.Random
 
 class PitchDetectorTest {
     private val sampleRate = 44100
@@ -26,6 +27,29 @@ class PitchDetectorTest {
             val detected = detector.detect(tone(expected))
             assertNotNull(detected)
             assertEquals(expected, detected!!, expected * 0.002f)
+        }
+    }
+
+    /** Thin strings arrive very quietly and buried in hiss, especially from an unprocessed mic. */
+    @Test
+    fun detectsQuietNoisyHighStrings() {
+        val rnd = Random(1)
+        for (note in listOf(59, 64)) { // B3, E4
+            val expected = Tuning.frequency(note, 440f)
+            val clean = tone(expected)
+            val quiet = FloatArray(size) { clean[it] * 0.01f + (rnd.nextFloat() * 2 - 1) * 0.0025f }
+            val detected = detector.detect(quiet)
+            assertNotNull("note $note", detected)
+            // Hiss this strong costs some accuracy; the point is the right note, not a subharmonic.
+            assertEquals(expected, detected!!, expected * 0.01f)
+        }
+    }
+
+    @Test
+    fun noiseHasNoPitch() {
+        val rnd = Random(2)
+        repeat(20) {
+            assertNull(detector.detect(FloatArray(size) { (rnd.nextFloat() * 2 - 1) * 0.05f }))
         }
     }
 

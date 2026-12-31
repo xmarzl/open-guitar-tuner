@@ -64,6 +64,9 @@ class AudioEngine(private val onPitch: (Float?) -> Unit) {
         val samples = FloatArray(WINDOW)
         val recent = FloatArray(3)
         var recentCount = 0
+        var missed = 0
+        var previousIn = 0f
+        var previousOut = 0f
         try {
             record.startRecording()
             while (running) {
@@ -75,14 +78,25 @@ class AudioEngine(private val onPitch: (Float?) -> Unit) {
                 }
                 if (!running) break
                 System.arraycopy(samples, HOP, samples, 0, WINDOW - HOP)
-                for (i in 0 until HOP) samples[WINDOW - HOP + i] = chunk[i] / 32768f
+                // High-pass (~40 Hz) removes DC offset and handling rumble, which would otherwise
+                // drown the quiet thin strings.
+                for (i in 0 until HOP) {
+                    val x = chunk[i] / 32768f
+                    previousOut = HIGH_PASS * (previousOut + x - previousIn)
+                    previousIn = x
+                    samples[WINDOW - HOP + i] = previousOut
+                }
 
                 val pitch = detector.detect(samples)
                 val result: Float?
                 if (pitch == null) {
+                    // Keep the last reading on screen through short dropouts while a note decays.
+                    missed++
+                    if (missed < HOLD_FRAMES) continue
                     recentCount = 0
                     result = null
                 } else {
+                    missed = 0
                     // Median of the last three readings suppresses single outliers.
                     recent[recentCount % 3] = pitch
                     recentCount++
@@ -106,5 +120,7 @@ class AudioEngine(private val onPitch: (Float?) -> Unit) {
         const val SAMPLE_RATE = 44100
         const val WINDOW = 4096
         const val HOP = 2048
+        const val HOLD_FRAMES = 20 // ≈ 0.9 s
+        const val HIGH_PASS = 0.9943f // one-pole high-pass, ≈ 40 Hz at 44.1 kHz
     }
 }

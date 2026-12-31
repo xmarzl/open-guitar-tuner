@@ -40,14 +40,29 @@ class PitchDetector(
 
         // First dip below the threshold, followed down to its local minimum.
         var tau = tauMin
+        var found = false
+        var best = tauMin
         while (tau < tauMax) {
             if (diff[tau] < THRESHOLD) {
                 while (tau + 1 < tauMax && diff[tau + 1] < diff[tau]) tau++
+                found = true
                 break
             }
+            if (diff[tau] < diff[best]) best = tau
             tau++
         }
-        if (tau >= tauMax) return null
+        if (!found) {
+            // A quiet, noisy note may never dip that low: accept the deepest dip if it is still
+            // clearly periodic. Plain noise stays far above this limit.
+            if (diff[best] > FALLBACK_THRESHOLD) return null
+            // Multiples of the period dip about equally deep, so take the first dip that comes
+            // close to the deepest one rather than a subharmonic.
+            val limit = diff[best] + FALLBACK_MARGIN
+            tau = tauMin
+            while (diff[tau] > limit) tau++
+            while (tau + 1 < tauMax && diff[tau + 1] < diff[tau]) tau++
+            if (tau <= tauMin) return null
+        }
 
         // Parabolic interpolation for sub-sample accuracy.
         val a = diff[tau - 1]
@@ -60,6 +75,10 @@ class PitchDetector(
 
     private companion object {
         const val THRESHOLD = 0.15f
-        const val SILENCE_RMS = 0.008f
+        const val FALLBACK_THRESHOLD = 0.3f
+        const val FALLBACK_MARGIN = 0.06f
+
+        // Only rejects digital silence; quiet notes (thin strings, unprocessed mic) must pass.
+        const val SILENCE_RMS = 0.001f
     }
 }
