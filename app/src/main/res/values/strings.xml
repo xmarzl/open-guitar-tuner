@@ -12,4 +12,6 @@
     <string name="too_low">zu tief</string>
     <string name="ok">OK</string>
     <string name="cancel">Abbrechen</string>
+    <string name="update_downloading">Update auf %1$s wird geladen …</string>
+    <string name="update_installing">Update auf %1$s wird installiert …</string>
 </resources>

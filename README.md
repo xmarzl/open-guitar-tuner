@@ -16,3 +16,23 @@ die Mikrofon-Berechtigung. Mindestversion: Android 9.
 ./gradlew assembleDebug        # APK unter app/build/outputs/apk/debug/
 ./gradlew testDebugUnitTest
 ```
+
+## Automatische Updates
+
+Jede Änderung auf dem Standard-Branch baut per GitHub Actions (`.github/workflows/release.yml`)
+eine signierte APK und veröffentlicht sie als Release `v1.0.<Laufnummer>`. Die App fragt beim Start
+das neueste Release ab, lädt eine neuere Version herunter und übergibt sie dem System-Installer.
+Die installierte Version steht unten am Bildschirmrand.
+
+- Das erste Update muss man am Handy bestätigen (inkl. „Unbekannte Apps installieren“ erlauben).
+  Ab Android 12 laufen weitere Updates danach ohne Rückfrage.
+- Debug-Builds aktualisieren sich nicht (anderer Signaturschlüssel).
+
+Der Workflow braucht zwei Repository-Secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Inhalt |
+| --- | --- |
+| `SIGNING_KEYSTORE_BASE64` | Keystore (PKCS12, Alias `release`), Base64-kodiert |
+| `SIGNING_PASSWORD` | Passwort für Keystore und Schlüssel |
+
+Alle Releases müssen mit demselben Schlüssel signiert sein, sonst lehnt Android das Update ab.

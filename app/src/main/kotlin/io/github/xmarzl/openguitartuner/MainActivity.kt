@@ -39,6 +39,14 @@ class MainActivity : Activity() {
         setContentView(view)
         applySettings()
         hideSystemBars()
+
+        view.footer = "v${BuildConfig.VERSION_NAME}"
+        if (savedInstanceState == null && !BuildConfig.DEBUG) {
+            // Debug builds are signed with a different key and could not be updated anyway.
+            Updater(applicationContext) { status ->
+                view.footer = listOfNotNull("v${BuildConfig.VERSION_NAME}", status).joinToString("  ·  ")
+            }.checkAndInstall()
+        }
     }
 
     override fun onResume() {

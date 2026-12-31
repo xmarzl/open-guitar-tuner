@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// CI passes the real version (-PappVersionCode / -PappVersionName); local builds are "dev".
+val appVersionCode = (findProperty("appVersionCode") as String?)?.toInt() ?: 1
+val appVersionName = (findProperty("appVersionName") as String?) ?: "1.0.0-dev"
+
+// Release signing comes from the environment so the key never lives in the repository.
+val signingKeystore: String? = System.getenv("SIGNING_KEYSTORE_FILE")
+val signingPassword: String? = System.getenv("SIGNING_PASSWORD")
+
 android {
     namespace = "io.github.xmarzl.openguitartuner"
     compileSdk = 35
@@ -11,13 +19,30 @@ android {
         applicationId = "io.github.xmarzl.openguitartuner"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+        buildConfigField("String", "UPDATE_REPO", "\"xmarzl/open-guitar-tuner\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        if (signingKeystore != null && signingPassword != null) {
+            create("release") {
+                storeFile = file(signingKeystore)
+                storePassword = signingPassword
+                keyAlias = "release"
+                keyPassword = signingPassword
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

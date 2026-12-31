@@ -36,6 +36,10 @@ class TunerView(context: Context) : View(context) {
     var hint: String = ""
         set(value) { field = value; invalidate() }
 
+    /** Small line at the very bottom: app version and update status. */
+    var footer: String = ""
+        set(value) { field = value; invalidate() }
+
     var onTuningClick: (() -> Unit)? = null
     var onHertzClick: (() -> Unit)? = null
     var onBodyClick: (() -> Unit)? = null
@@ -282,6 +286,12 @@ class TunerView(context: Context) : View(context) {
             textPaint.textSize = 15 * dp
             textPaint.color = withAlpha(INK, 150)
             canvas.drawText(hint, width / 2f, strip.bottom + 44 * dp, textPaint)
+        }
+        if (footer.isNotEmpty()) {
+            textPaint.typeface = serifItalic
+            textPaint.textSize = 11 * dp
+            textPaint.color = withAlpha(INK, 120)
+            canvas.drawText(footer, width / 2f, height - insetBottom - 10 * dp, textPaint)
         }
         if (animating) postInvalidateOnAnimation()
     }
