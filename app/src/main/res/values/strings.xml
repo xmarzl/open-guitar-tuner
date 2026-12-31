@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gitarren-Tuner</string>
+    <string name="label_tuning">Tuning</string>
+    <string name="label_hertz">Hertz</string>
+    <string name="dialog_tuning">Tuning wählen</string>
+    <string name="dialog_hertz">Kammerton A4 (Hz)</string>
+    <string name="hint_listening">Saite anschlagen …</string>
+    <string name="hint_permission">Mikrofon erlauben – hier tippen</string>
+    <string name="hint_mic_error">Mikrofon nicht verfügbar</string>
+    <string name="too_high">zu hoch</string>
+    <string name="too_low">zu tief</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Abbrechen</string>
+</resources>
