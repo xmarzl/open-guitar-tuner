@@ -2,14 +2,9 @@ package io.github.xmarzl.openguitartuner
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -132,11 +127,12 @@ class TunerView(context: Context) : View(context) {
 
     private fun paintBackground(c: Canvas, w: Float, h: Float) {
         val rnd = Random(7)
-        val grain = BitmapShader(makeGrain(rnd), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        val wc = Watercolor(dp)
+        val grain = wc.grainShader(rnd)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
         // Paper with a few very pale stains.
-        c.drawColor(PAPER)
+        c.drawColor(Watercolor.PAPER)
         val stains = intArrayOf(0x7FA8C9, 0xE3A6A1, 0xEEC65A, 0x9CC5A1)
         for (i in 0 until 7) {
             val r = w * (0.25f + rnd.nextFloat() * 0.35f)
@@ -154,8 +150,8 @@ class TunerView(context: Context) : View(context) {
         p.shader = null
 
         // Top bar washes.
-        wash(c, leftChip, 22 * dp, null, 0x7FA8C9, 0.62f, grain, rnd)
-        wash(c, rightChip, 22 * dp, null, 0xB59AC6, 0.62f, grain, rnd)
+        wc.wash(c, leftChip, 22 * dp, null, 0x7FA8C9, 0.62f, grain, rnd)
+        wc.wash(c, rightChip, 22 * dp, null, 0xB59AC6, 0.62f, grain, rnd)
 
         // The tuning strip: red – yellow – green – yellow – red.
         val gradient = LinearGradient(
@@ -164,7 +160,7 @@ class TunerView(context: Context) : View(context) {
             floatArrayOf(0f, 0.10f, 0.24f, 0.35f, 0.45f, 0.55f, 0.65f, 0.76f, 0.90f, 1f),
             Shader.TileMode.CLAMP
         )
-        wash(c, strip, 30 * dp, gradient, 0, 0.82f, grain, rnd)
+        wc.wash(c, strip, 30 * dp, gradient, 0, 0.82f, grain, rnd)
 
         // String dots.
         val slot = (w - 32 * dp) / 6
@@ -172,101 +168,8 @@ class TunerView(context: Context) : View(context) {
         for (i in 0 until 6) {
             val cx = 16 * dp + slot * (i + 0.5f)
             dot.set(cx - stringRadius, stringsY - stringRadius, cx + stringRadius, stringsY + stringRadius)
-            wash(c, dot, stringRadius, null, 0xD9B77A, 0.5f, grain, rnd)
+            wc.wash(c, dot, stringRadius, null, 0xD9B77A, 0.5f, grain, rnd)
         }
-    }
-
-    /**
-     * Paints one watercolour wash: two translucent, slightly different wobbly layers with soft
-     * edges, a darker pigment rim, lighter water blooms and paper grain showing through.
-     */
-    private fun wash(
-        c: Canvas, rect: RectF, radius: Float, shader: Shader?, rgb: Int,
-        strength: Float, grain: Shader, rnd: Random,
-    ) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = shader
-        if (shader == null) p.color = Color.BLACK or rgb
-
-        val outer = wobblyRect(rect, radius, 2.6f * dp, rnd)
-        val innerRect = RectF(rect).apply { inset(2.5f * dp, 2.5f * dp) }
-        val inner = wobblyRect(innerRect, radius, 4f * dp, rnd)
-
-        p.maskFilter = BlurMaskFilter(4 * dp, BlurMaskFilter.Blur.NORMAL)
-        p.alpha = (200 * strength).toInt()
-        c.drawPath(outer, p)
-        p.maskFilter = BlurMaskFilter(1.5f * dp, BlurMaskFilter.Blur.NORMAL)
-        p.alpha = (110 * strength).toInt()
-        c.drawPath(inner, p)
-
-        // Pigment collects at the edge of a wet wash.
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 2.2f * dp
-        p.maskFilter = BlurMaskFilter(1.2f * dp, BlurMaskFilter.Blur.NORMAL)
-        p.alpha = (120 * strength).toInt()
-        c.drawPath(outer, p)
-        p.style = Paint.Style.FILL
-        p.maskFilter = null
-
-        c.save()
-        c.clipPath(outer)
-        // Blooms where water pushed the pigment away.
-        val blooms = ((rect.width() * rect.height()) / (9000 * dp * dp)).toInt().coerceIn(2, 14)
-        val bloom = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (i in 0 until blooms) {
-            val r = minOf(rect.width(), rect.height()) * (0.25f + rnd.nextFloat() * 0.4f)
-            val x = rect.left + rnd.nextFloat() * rect.width()
-            val y = rect.top + rnd.nextFloat() * rect.height()
-            bloom.shader = RadialGradient(
-                x, y, r, (0x38 shl 24) or 0xFFFDF5, 0x00FFFDF5, Shader.TileMode.CLAMP
-            )
-            c.drawCircle(x, y, r, bloom)
-        }
-        bloom.shader = grain
-        bloom.alpha = 255
-        c.drawRect(rect, bloom)
-        c.restore()
-    }
-
-    /** A rounded rectangle whose outline wanders like a brush edge. */
-    private fun wobblyRect(rect: RectF, radius: Float, jitter: Float, rnd: Random): Path {
-        val base = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
-        val measure = PathMeasure(base, true)
-        val length = measure.length
-        val n = (length / (16 * dp)).toInt().coerceAtLeast(12)
-        val xs = FloatArray(n)
-        val ys = FloatArray(n)
-        val pos = FloatArray(2)
-        val tan = FloatArray(2)
-        for (i in 0 until n) {
-            measure.getPosTan(length * i / n, pos, tan)
-            val offset = (rnd.nextFloat() * 2 - 1) * jitter
-            xs[i] = pos[0] + tan[1] * offset
-            ys[i] = pos[1] - tan[0] * offset
-        }
-        val path = Path()
-        path.moveTo((xs[n - 1] + xs[0]) / 2, (ys[n - 1] + ys[0]) / 2)
-        for (i in 0 until n) {
-            val j = (i + 1) % n
-            path.quadTo(xs[i], ys[i], (xs[i] + xs[j]) / 2, (ys[i] + ys[j]) / 2)
-        }
-        path.close()
-        return path
-    }
-
-    /** Tileable speckle texture imitating cold-pressed paper. */
-    private fun makeGrain(rnd: Random): Bitmap {
-        val size = (96 * dp).toInt().coerceAtLeast(64)
-        val pixels = IntArray(size * size)
-        for (i in pixels.indices) {
-            val v = rnd.nextFloat()
-            pixels[i] = when {
-                v < 0.45f -> ((rnd.nextInt(16)) shl 24) or 0x6B5B45 // shadowed fibre
-                v < 0.60f -> ((rnd.nextInt(26)) shl 24) or 0xFFFFFF // raised fibre
-                else -> 0
-            }
-        }
-        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
     }
 
     // ---------------------------------------------------------------- dynamic layer
@@ -423,9 +326,8 @@ class TunerView(context: Context) : View(context) {
         const val IN_TUNE_CENTS = 5f
 
         // Watercolour palette.
-        const val PAPER = 0xFFFAF5E9.toInt()
         const val HALO = 0xFFF4F7E6.toInt()
-        const val INK = 0xFF2F3A56.toInt()       // Payne's grey
+        const val INK = Watercolor.INK
         const val INK_GREEN = 0xFF2E5E3E.toInt() // hooker's green, deep
         const val RED = 0xFFC9504C.toInt()       // alizarin
         const val ORANGE = 0xFFE08A4F.toInt()

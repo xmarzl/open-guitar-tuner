@@ -2,7 +2,6 @@ package io.github.xmarzl.openguitartuner
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -13,11 +12,13 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
-import android.widget.NumberPicker
+import android.widget.FrameLayout
 
 class MainActivity : Activity() {
 
+    private lateinit var root: FrameLayout
     private lateinit var view: TunerView
+    private var picker: PickerView? = null
     private val engine = AudioEngine(::onPitch)
     private val updater by lazy { Updater(applicationContext, ::showUpdateStatus) }
 
@@ -38,7 +39,9 @@ class MainActivity : Activity() {
         view.onTuningClick = ::chooseTuning
         view.onHertzClick = ::chooseReference
         view.onBodyClick = ::onBodyClick
-        setContentView(view)
+        root = FrameLayout(this)
+        root.addView(view)
+        setContentView(root)
         applySettings()
         hideSystemBars()
 
@@ -134,41 +137,40 @@ class MainActivity : Activity() {
     }
 
     private fun chooseTuning() {
-        val names = Tuning.ALL.map {
-            val detail = if (it.isChromatic) getString(R.string.all_notes) else it.labels().joinToString(" ")
-            "${it.name}  ·  $detail"
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.dialog_tuning)
-            .setSingleChoiceItems(names, Tuning.ALL.indexOf(tuning)) { dialog, which ->
-                tuning = Tuning.ALL[which]
-                getPreferences(MODE_PRIVATE).edit().putString(KEY_TUNING, tuning.name).apply()
-                applySettings()
-                dialog.dismiss()
-            }
-            .setOnDismissListener { hideSystemBars() }
-            .show()
+        val items = Tuning.ALL.map {
+            PickerView.Item(it.name, if (it.isChromatic) getString(R.string.all_notes) else it.labels().joinToString("  "))
+        }
+        showPicker(getString(R.string.dialog_tuning), items, Tuning.ALL.indexOf(tuning)) { which ->
+            tuning = Tuning.ALL[which]
+            getPreferences(MODE_PRIVATE).edit().putString(KEY_TUNING, tuning.name).apply()
+            applySettings()
+        }
     }
 
     private fun chooseReference() {
-        val picker = NumberPicker(this).apply {
-            minValue = MIN_REFERENCE
-            maxValue = MAX_REFERENCE
-            value = referenceHz
-            wrapSelectorWheel = false
+        val values = (MIN_REFERENCE..MAX_REFERENCE).toList()
+        val items = values.map { PickerView.Item("$it Hz") }
+        showPicker(getString(R.string.dialog_hertz), items, values.indexOf(referenceHz)) { which ->
+            referenceHz = values[which]
+            getPreferences(MODE_PRIVATE).edit().putInt(KEY_REFERENCE, referenceHz).apply()
+            applySettings()
         }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.dialog_hertz)
-            .setView(picker)
-            .setPositiveButton(R.string.ok) { _, _ ->
-                picker.clearFocus()
-                referenceHz = picker.value
-                getPreferences(MODE_PRIVATE).edit().putInt(KEY_REFERENCE, referenceHz).apply()
-                applySettings()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { hideSystemBars() }
-            .show()
+    }
+
+    private fun showPicker(title: String, items: List<PickerView.Item>, selected: Int, onPick: (Int) -> Unit) {
+        picker?.dismiss()
+        picker = PickerView(this, title, items, selected, onPick).also { root.addView(it) }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val open = picker?.takeIf { it.parent != null }
+        if (open != null) {
+            open.dismiss()
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
     }
 
     private fun hideSystemBars() {
