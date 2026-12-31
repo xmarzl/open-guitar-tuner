@@ -42,29 +42,47 @@ class Updater(private val context: Context, private val onStatus: (String?) -> U
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    fun checkAndInstall() {
+    @Volatile
+    private var running = false
+
+    /** [manual] checks report every outcome; automatic ones stay quiet unless there is an update. */
+    fun checkAndInstall(manual: Boolean = false) {
+        if (running) return
+        running = true
+        if (manual) status(context.getString(R.string.update_checking))
         thread(name = "updater") {
             try {
-                run()
+                val updating = run()
+                if (updating) {
+                    // On success the system replaces the app; otherwise (declined) fall back.
+                    status(null, delayMs = 30_000)
+                } else if (manual) {
+                    status(context.getString(R.string.update_current))
+                    status(null, delayMs = 4_000)
+                }
             } catch (e: Exception) {
-                // Offline, rate-limited, no release yet … – simply try again on the next start.
+                // Offline, rate-limited, no release yet …
                 Log.w(TAG, "Update check failed", e)
-                status(null)
+                status(if (manual) context.getString(R.string.update_failed) else null)
+                if (manual) status(null, delayMs = 4_000)
+            } finally {
+                running = false
             }
         }
     }
 
-    private fun run() {
+    /** Returns true if a newer release was found and handed to the installer. */
+    private fun run(): Boolean {
         val api = "https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases/latest"
         val release = JSONObject(open(api).inputStream.bufferedReader().use { it.readText() })
         val tag = release.getString("tag_name")
-        if (!Version.isNewer(tag, BuildConfig.VERSION_NAME)) return
+        if (!Version.isNewer(tag, BuildConfig.VERSION_NAME)) return false
 
         val assets = release.getJSONArray("assets")
         val apkUrl = (0 until assets.length())
             .map { assets.getJSONObject(it) }
             .firstOrNull { it.getString("name").endsWith(".apk") }
-            ?.getString("browser_download_url") ?: return
+            ?.getString("browser_download_url") ?: return false
 
         status(context.getString(R.string.update_downloading, tag))
         val apk = File(context.cacheDir, "update.apk")
@@ -73,6 +91,7 @@ class Updater(private val context: Context, private val onStatus: (String?) -> U
         status(context.getString(R.string.update_installing, tag))
         install(apk)
         apk.delete()
+        return true
     }
 
     private fun open(url: String): HttpURLConnection {
@@ -107,8 +126,8 @@ class Updater(private val context: Context, private val onStatus: (String?) -> U
         }
     }
 
-    private fun status(text: String?) {
-        mainHandler.post { onStatus(text) }
+    private fun status(text: String?, delayMs: Long = 0) {
+        mainHandler.postDelayed({ onStatus(text) }, delayMs)
     }
 
     private companion object {

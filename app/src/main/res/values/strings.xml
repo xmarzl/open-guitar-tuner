@@ -14,4 +14,9 @@
     <string name="cancel">Abbrechen</string>
     <string name="update_downloading">Update auf %1$s wird geladen …</string>
     <string name="update_installing">Update auf %1$s wird installiert …</string>
+    <string name="update_check">Nach Updates suchen</string>
+    <string name="update_checking">Suche nach Updates …</string>
+    <string name="update_current">App ist aktuell</string>
+    <string name="update_failed">Update-Suche fehlgeschlagen</string>
+    <string name="update_debug">Debug-Build – keine Updates</string>
 </resources>

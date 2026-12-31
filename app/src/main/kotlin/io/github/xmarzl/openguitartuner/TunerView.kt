@@ -43,6 +43,7 @@ class TunerView(context: Context) : View(context) {
     var onTuningClick: (() -> Unit)? = null
     var onHertzClick: (() -> Unit)? = null
     var onBodyClick: (() -> Unit)? = null
+    var onFooterClick: (() -> Unit)? = null
 
     private val dp = resources.displayMetrics.density
     private val serif = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
@@ -113,7 +114,7 @@ class TunerView(context: Context) : View(context) {
         rightChip.set(w / 2 + 7 * dp, top, w - 16 * dp, top + chipH)
 
         stringRadius = minOf(21 * dp, (w - 32 * dp) / 6 * 0.42f)
-        stringsY = h - insetBottom - 30 * dp - stringRadius
+        stringsY = h - insetBottom - 40 * dp - stringRadius
         val stripW = minOf(w * 0.5f, 230 * dp)
         strip.set(
             (w - stripW) / 2, leftChip.bottom + 30 * dp,
@@ -289,9 +290,11 @@ class TunerView(context: Context) : View(context) {
         }
         if (footer.isNotEmpty()) {
             textPaint.typeface = serifItalic
-            textPaint.textSize = 11 * dp
-            textPaint.color = withAlpha(INK, 120)
-            canvas.drawText(footer, width / 2f, height - insetBottom - 10 * dp, textPaint)
+            textPaint.textSize = 13 * dp
+            textPaint.color = withAlpha(INK, 170)
+            textPaint.isUnderlineText = true
+            canvas.drawText(footer, width / 2f, height - insetBottom - 11 * dp, textPaint)
+            textPaint.isUnderlineText = false
         }
         if (animating) postInvalidateOnAnimation()
     }
@@ -401,6 +404,7 @@ class TunerView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_UP) {
             when {
+                event.y > stringsY + stringRadius + 2 * dp -> onFooterClick?.invoke()
                 event.y > leftChip.bottom + 10 * dp -> onBodyClick?.invoke()
                 event.x < width / 2f -> onTuningClick?.invoke()
                 else -> onHertzClick?.invoke()

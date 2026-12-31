@@ -19,6 +19,7 @@ class MainActivity : Activity() {
 
     private lateinit var view: TunerView
     private val engine = AudioEngine(::onPitch)
+    private val updater by lazy { Updater(applicationContext, ::showUpdateStatus) }
 
     private var tuning = Tuning.ALL.first()
     private var referenceHz = 440
@@ -40,12 +41,22 @@ class MainActivity : Activity() {
         applySettings()
         hideSystemBars()
 
-        view.footer = "v${BuildConfig.VERSION_NAME}"
-        if (savedInstanceState == null && !BuildConfig.DEBUG) {
-            // Debug builds are signed with a different key and could not be updated anyway.
-            Updater(applicationContext) { status ->
-                view.footer = listOfNotNull("v${BuildConfig.VERSION_NAME}", status).joinToString("  ·  ")
-            }.checkAndInstall()
+        view.onFooterClick = ::checkForUpdate
+        showUpdateStatus(null)
+        if (savedInstanceState == null && !BuildConfig.DEBUG) updater.checkAndInstall()
+    }
+
+    private fun showUpdateStatus(status: String?) {
+        val text = status ?: getString(R.string.update_check)
+        view.footer = "v${BuildConfig.VERSION_NAME}  ·  $text"
+    }
+
+    private fun checkForUpdate() {
+        if (BuildConfig.DEBUG) {
+            // Debug builds are signed with a different key and cannot be updated.
+            showUpdateStatus(getString(R.string.update_debug))
+        } else {
+            updater.checkAndInstall(manual = true)
         }
     }
 
