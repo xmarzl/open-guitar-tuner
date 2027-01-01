@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gitarren-Tuner</string>
+    <string name="app_name">Opentuner</string>
+    <string name="label_instrument">Instrument</string>
+    <string name="dialog_instrument">Instrument wählen</string>
+    <string name="warning_tension">Achtung: Saiten bis +%1$d Halbtöne über Standard – Reißgefahr</string>
+    <string name="warning_overtight">Viel zu hoch – Saite entspannen!</string>
     <string name="label_tuning">Tuning</string>
     <string name="label_hertz">Hertz</string>
     <string name="dialog_tuning">Tuning wählen</string>

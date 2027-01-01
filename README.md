@@ -1,11 +1,19 @@
-# Open Guitar Tuner
+# Opentuner
 
 Android-Gitarrenstimmgerät im Aquarell-Look. Vollbild, nur Hochformat.
 
-- **Obere Leiste:** Tuning (antippen zum Wechseln) und Kammerton in Hertz (antippen zum Ändern, 415–466 Hz).
-- **Farbskala:** Der ganze Bildschirm ist rot – gelb – grün – gelb – rot. Der Balken über die volle Breite zeigt, wie weit die angeschlagene Saite
-  vom Zielton entfernt ist (oben = zu hoch, unten = zu tief, ±50 Cent). Im grünen Bereich steht die gemessene Frequenz.
-- **Saitenreihe:** die Saite, die dem gemessenen Ton am nächsten liegt, wird hervorgehoben.
+- **Obere Leiste:** Instrument, Tuning und Kammerton in Hertz (415–466 Hz) – jeweils antippen, die
+  Auswahl öffnet sich als Aquarell-Popup. Instrumente: Gitarre, 7-Saiter, Bass (4/5 Saiten), Ukulele,
+  Banjo, Mandoline, Violine, Bratsche, Cello.
+- **Farbskala:** Der ganze Bildschirm ist rot – gelb – grün – gelb – rot. Der Balken über die volle
+  Breite zeigt, wie weit die angeschlagene Saite vom Zielton entfernt ist (oben = zu hoch, unten = zu
+  tief, ±50 Cent). Im grünen Bereich stehen die gemessene Frequenz und die Abweichung in Cent.
+- **Saitenreihe:** Die Saite, die dem gemessenen Ton am nächsten liegt, wird hervorgehoben. Antippen
+  hält eine Saite fest, dann wird nur gegen sie gemessen. Bleibt eine Saite kurz im grünen Bereich,
+  wird sie von Hand eingekreist.
+- **Reißwarnung:** Tunings, die Saiten zwei Halbtöne oder mehr über die Standardstimmung spannen,
+  sind in der Auswahl und auf dem Hauptbildschirm markiert.
+- **Dunkles Aquarell:** Mond/Sonne unten rechts schaltet um; Voreinstellung ist der Systemmodus.
 
 Die Tonhöhe wird mit dem YIN-Algorithmus aus dem Mikrofonsignal bestimmt; die App braucht dafür
 die Mikrofon-Berechtigung. Mindestversion: Android 9.

@@ -65,7 +65,7 @@ class Watercolor(private val dp: Float) {
             val x = rect.left + rnd.nextFloat() * rect.width()
             val y = rect.top + rnd.nextFloat() * rect.height()
             bloom.shader = RadialGradient(
-                x, y, r, (0x38 shl 24) or 0xFFFDF5, 0x00FFFDF5, Shader.TileMode.CLAMP
+                x, y, r, Palette.current.bloom, Palette.current.bloom and 0xFFFFFF, Shader.TileMode.CLAMP
             )
             c.drawCircle(x, y, r, bloom)
         }
@@ -115,11 +115,6 @@ class Watercolor(private val dp: Float) {
         }
         return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
     }
-
-    companion object {
-        const val PAPER = 0xFFFAF5E9.toInt()
-        const val INK = 0xFF2F3A56.toInt() // Payne's grey
-    }
 }
 
 /**
@@ -158,7 +153,7 @@ class WashDrawable(
         // Leave room for the wobbling, bleeding edge.
         val rect = RectF(7 * dp, 7 * dp, w - 7 * dp, h - 7 * dp)
         val radius = minOf(radiusDp * dp, rect.height() / 2)
-        if (onPaper) wc.wash(c, rect, radius, null, Watercolor.PAPER and 0xFFFFFF, 1.27f, grain, Random(seed))
+        if (onPaper) wc.wash(c, rect, radius, null, Palette.current.paper and 0xFFFFFF, 1.27f, grain, Random(seed))
         wc.wash(c, rect, radius, null, rgb, strength, grain, rnd)
         return result
     }

@@ -4,41 +4,61 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
+import kotlin.math.abs
 
 class MainActivity : Activity() {
 
     private lateinit var root: FrameLayout
     private lateinit var view: TunerView
     private var picker: PickerView? = null
-    private val engine = AudioEngine(::onPitch)
+    private var engine: AudioEngine? = null
     private val updater by lazy { Updater(applicationContext, ::startActivity, ::showUpdateStatus) }
 
-    private var tuning = Tuning.ALL.first()
+    private var instrument = Instrument.ALL.first()
+    private var tuning = instrument.standard
     private var referenceHz = 440
+    private var lockedString = -1
     private var permissionAsked = false
+
+    // The string currently held inside the green zone, and since when.
+    private var steadyString = -1
+    private var steadySince = 0L
+
+    private val prefs get() = getPreferences(MODE_PRIVATE)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        val prefs = getPreferences(MODE_PRIVATE)
-        val savedName = prefs.getString(KEY_TUNING, null)
-        tuning = Tuning.ALL.firstOrNull { it.name == savedName } ?: Tuning.ALL.first()
+        val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        Palette.current = if (prefs.getBoolean(KEY_DARK, systemDark)) Palette.DARK else Palette.LIGHT
+        window.setBackgroundDrawable(ColorDrawable(Palette.current.paper))
+
+        val savedInstrument = prefs.getString(KEY_INSTRUMENT, null)
+        instrument = Instrument.ALL.firstOrNull { it.id == savedInstrument } ?: Instrument.ALL.first()
+        tuning = savedTuning(instrument)
         referenceHz = prefs.getInt(KEY_REFERENCE, 440).coerceIn(MIN_REFERENCE, MAX_REFERENCE)
 
         view = TunerView(this)
+        view.onInstrumentClick = ::chooseInstrument
         view.onTuningClick = ::chooseTuning
         view.onHertzClick = ::chooseReference
+        view.onStringClick = ::toggleLock
         view.onBodyClick = ::onBodyClick
+        view.onThemeClick = ::toggleTheme
         root = FrameLayout(this)
         root.addView(view)
         setContentView(root)
@@ -49,6 +69,15 @@ class MainActivity : Activity() {
         showUpdateStatus(null)
         if (savedInstanceState == null && !BuildConfig.DEBUG) updater.checkAndInstall()
     }
+
+    private fun savedTuning(instrument: Instrument): Tuning {
+        val name = prefs.getString(tuningKey(instrument), null)
+        return instrument.tunings.firstOrNull { it.name == name } ?: instrument.standard
+    }
+
+    // The guitar keeps the key it had before other instruments existed.
+    private fun tuningKey(instrument: Instrument) =
+        if (instrument.id == "guitar") KEY_TUNING else "${KEY_TUNING}_${instrument.id}"
 
     private fun showUpdateStatus(status: String?) {
         val text = status ?: getString(R.string.update_check)
@@ -88,8 +117,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        engine.stop()
-        view.showPitch(null)
+        stopListening()
         super.onPause()
     }
 
@@ -111,7 +139,20 @@ class MainActivity : Activity() {
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun startListening() {
-        view.hint = getString(if (engine.start()) R.string.hint_listening else R.string.hint_mic_error)
+        stopListening()
+        val started = AudioEngine(instrument.lowRange, ::onPitch)
+        if (started.start()) {
+            engine = started
+            view.hint = getString(R.string.hint_listening)
+        } else {
+            view.hint = getString(R.string.hint_mic_error)
+        }
+    }
+
+    private fun stopListening() {
+        engine?.stop()
+        engine = null
+        view.showPitch(null)
     }
 
     private fun onBodyClick() {
@@ -128,32 +169,94 @@ class MainActivity : Activity() {
 
     private fun onPitch(hz: Float?) {
         if (hz == null) {
+            steadyString = -1
             view.showPitch(null)
+            view.warning = tensionWarning()
             return
         }
-        val match = tuning.nearest(hz, referenceHz.toFloat())
+        val a4 = referenceHz.toFloat()
         if (tuning.isChromatic) {
             // No fixed strings: show the detected note between its neighbours.
+            val match = tuning.nearest(hz, a4)
             view.stringLabels = (match.note - 2..match.note + 3).map { Tuning.noteName(it) }
             view.showPitch(hz, 2, match.cents)
-        } else {
-            view.showPitch(hz, match.stringIndex, match.cents)
+            return
         }
+
+        val match = if (lockedString >= 0) tuning.against(lockedString, hz, a4) else tuning.nearest(hz, a4)
+        view.showPitch(hz, match.stringIndex, match.cents)
+        trackTuned(match)
+
+        // A pinned string far above its target is being overtightened.
+        view.warning = if (lockedString >= 0 && match.cents > OVERTIGHT_CENTS) {
+            getString(R.string.warning_overtight)
+        } else {
+            tensionWarning()
+        }
+    }
+
+    /** Circles a string once it has stayed in the green zone for a moment. */
+    private fun trackTuned(match: Tuning.Match) {
+        val now = SystemClock.uptimeMillis()
+        if (abs(match.cents) <= TunerView.IN_TUNE_CENTS) {
+            if (steadyString != match.stringIndex) {
+                steadyString = match.stringIndex
+                steadySince = now
+            } else if (now - steadySince >= STEADY_MILLIS) {
+                view.setTuned(match.stringIndex, true)
+            }
+        } else {
+            steadyString = -1
+            if (abs(match.cents) > DETUNED_CENTS) view.setTuned(match.stringIndex, false)
+        }
+    }
+
+    /** Warning text if this tuning pulls strings clearly above the instrument's standard pitch. */
+    private fun tensionWarning(tuning: Tuning = this.tuning): String {
+        val raised = tuning.raisedAbove(instrument.standard)
+        return if (raised >= WARN_SEMITONES) getString(R.string.warning_tension, raised) else ""
+    }
+
+    private fun toggleLock(index: Int) {
+        if (tuning.isChromatic) return
+        lockedString = if (lockedString == index) -1 else index
+        view.lockedString = lockedString
+        steadyString = -1
     }
 
     private fun applySettings() {
+        lockedString = -1
+        steadyString = -1
+        view.clearTuned()
+        view.lockedString = -1
+        view.instrumentName = instrument.name
         view.tuningName = tuning.name
+        view.stringCount = if (tuning.isChromatic) 6 else tuning.notes.size
         view.stringLabels = tuning.labels()
         view.referenceHz = referenceHz
+        view.warning = tensionWarning()
+    }
+
+    private fun chooseInstrument() {
+        val items = Instrument.ALL.map { PickerView.Item(it.name, it.standard.labels().joinToString("  ")) }
+        showPicker(getString(R.string.dialog_instrument), items, Instrument.ALL.indexOf(instrument)) { which ->
+            instrument = Instrument.ALL[which]
+            tuning = savedTuning(instrument)
+            prefs.edit().putString(KEY_INSTRUMENT, instrument.id).apply()
+            applySettings()
+            if (hasMicPermission()) startListening() // the detection range depends on the instrument
+        }
     }
 
     private fun chooseTuning() {
-        val items = Tuning.ALL.map {
-            PickerView.Item(it.name, if (it.isChromatic) getString(R.string.all_notes) else it.labels().joinToString("  "))
+        val items = instrument.tunings.map {
+            val notes = if (it.isChromatic) getString(R.string.all_notes) else it.labels().joinToString("  ")
+            val warning = tensionWarning(it)
+            PickerView.Item(it.name, if (warning.isEmpty()) notes else "$notes\n$warning")
         }
-        showPicker(getString(R.string.dialog_tuning), items, Tuning.ALL.indexOf(tuning)) { which ->
-            tuning = Tuning.ALL[which]
-            getPreferences(MODE_PRIVATE).edit().putString(KEY_TUNING, tuning.name).apply()
+        showPicker(getString(R.string.dialog_tuning), items, instrument.tunings.indexOf(tuning)) { which ->
+            tuning = instrument.tunings[which]
+            prefs.edit().putString(tuningKey(instrument), tuning.name).apply()
             applySettings()
         }
     }
@@ -163,7 +266,7 @@ class MainActivity : Activity() {
         val items = values.map { PickerView.Item("$it Hz") }
         showPicker(getString(R.string.dialog_hertz), items, values.indexOf(referenceHz)) { which ->
             referenceHz = values[which]
-            getPreferences(MODE_PRIVATE).edit().putInt(KEY_REFERENCE, referenceHz).apply()
+            prefs.edit().putInt(KEY_REFERENCE, referenceHz).apply()
             applySettings()
         }
     }
@@ -171,6 +274,13 @@ class MainActivity : Activity() {
     private fun showPicker(title: String, items: List<PickerView.Item>, selected: Int, onPick: (Int) -> Unit) {
         picker?.dismiss()
         picker = PickerView(this, title, items, selected, onPick).also { root.addView(it) }
+    }
+
+    private fun toggleTheme() {
+        Palette.current = if (Palette.current.dark) Palette.LIGHT else Palette.DARK
+        prefs.edit().putBoolean(KEY_DARK, Palette.current.dark).apply()
+        window.setBackgroundDrawable(ColorDrawable(Palette.current.paper))
+        view.repaint()
     }
 
     @Deprecated("Deprecated in Java")
@@ -204,9 +314,16 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_MIC = 1
+        const val KEY_INSTRUMENT = "instrument"
         const val KEY_TUNING = "tuning_name"
         const val KEY_REFERENCE = "reference"
+        const val KEY_DARK = "dark"
         const val MIN_REFERENCE = 415
         const val MAX_REFERENCE = 466
+
+        const val STEADY_MILLIS = 700L
+        const val DETUNED_CENTS = 12f
+        const val OVERTIGHT_CENTS = 120f
+        const val WARN_SEMITONES = 2
     }
 }

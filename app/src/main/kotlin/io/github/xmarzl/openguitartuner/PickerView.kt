@@ -31,15 +31,16 @@ class PickerView(
     class Item(val name: String, val detail: String? = null)
 
     private val dp = resources.displayMetrics.density
+    private val palette = Palette.current
 
     init {
         // Dim the tuner so the panel stands out.
-        setBackgroundColor(withAlpha(Watercolor.INK, 0x73))
+        setBackgroundColor(palette.veil)
         setOnClickListener { dismiss() }
 
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = WashDrawable(dp, 0x7FA8C9, 0.5f, 30f, onPaper = true)
+            background = WashDrawable(dp, palette.panelRgb, 0.5f, 30f, onPaper = true)
             setPadding(px(22), px(24), px(22), px(26))
             isClickable = true // taps on the panel must not close it
         }
@@ -48,7 +49,7 @@ class PickerView(
             text = title
             typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
             textSize = 17f
-            setTextColor(withAlpha(Watercolor.INK, 190))
+            setTextColor(withAlpha(palette.ink, 190))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, px(12))
         })
@@ -101,17 +102,17 @@ class PickerView(
         if (item.detail != null) {
             label.setSpan(RelativeSizeSpan(0.72f), nameEnd, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             label.setSpan(
-                ForegroundColorSpan(withAlpha(Watercolor.INK, 150)), nameEnd, label.length,
+                ForegroundColorSpan(withAlpha(palette.ink, 150)), nameEnd, label.length,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }
         text = label
         typeface = Typeface.SERIF
         textSize = 19f
-        setTextColor(Watercolor.INK)
+        setTextColor(palette.ink)
         gravity = Gravity.CENTER
         setPadding(px(12), px(13), px(12), px(13))
-        if (isSelected) background = WashDrawable(dp, 0x7FB56A, 0.75f, 26f, seed = 11)
+        if (isSelected) background = WashDrawable(dp, palette.selectedRgb, 0.75f, 26f, seed = 11)
     }
 
     fun dismiss() {

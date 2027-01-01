@@ -9,7 +9,13 @@ import android.os.Looper
 import kotlin.concurrent.thread
 
 /** Records from the microphone and reports the detected pitch on the main thread. */
-class AudioEngine(private val onPitch: (Float?) -> Unit) {
+class AudioEngine(lowRange: Boolean, private val onPitch: (Float?) -> Unit) {
+
+    // Bass notes have long periods: they need a longer window and a lower filter cut-off.
+    private val window = if (lowRange) 8192 else 4096
+    private val minFrequency = if (lowRange) 27f else 55f
+    private val highPass = if (lowRange) 0.99716f else 0.9943f // one-pole, ≈ 20 / 40 Hz at 44.1 kHz
+
 
     @Volatile
     private var running = false
@@ -47,7 +53,7 @@ class AudioEngine(private val onPitch: (Float?) -> Unit) {
             val record = try {
                 AudioRecord(
                     source, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minSize, WINDOW * 4)
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minSize, window * 4)
                 )
             } catch (e: IllegalArgumentException) {
                 continue
@@ -59,9 +65,9 @@ class AudioEngine(private val onPitch: (Float?) -> Unit) {
     }
 
     private fun loop(record: AudioRecord) {
-        val detector = PitchDetector(SAMPLE_RATE, WINDOW)
+        val detector = PitchDetector(SAMPLE_RATE, window, minFrequency)
         val chunk = ShortArray(HOP)
-        val samples = FloatArray(WINDOW)
+        val samples = FloatArray(window)
         val recent = FloatArray(3)
         var recentCount = 0
         var missed = 0
@@ -77,14 +83,14 @@ class AudioEngine(private val onPitch: (Float?) -> Unit) {
                     read += n
                 }
                 if (!running) break
-                System.arraycopy(samples, HOP, samples, 0, WINDOW - HOP)
-                // High-pass (~40 Hz) removes DC offset and handling rumble, which would otherwise
+                System.arraycopy(samples, HOP, samples, 0, window - HOP)
+                // The high-pass removes DC offset and handling rumble, which would otherwise
                 // drown the quiet thin strings.
                 for (i in 0 until HOP) {
                     val x = chunk[i] / 32768f
-                    previousOut = HIGH_PASS * (previousOut + x - previousIn)
+                    previousOut = highPass * (previousOut + x - previousIn)
                     previousIn = x
-                    samples[WINDOW - HOP + i] = previousOut
+                    samples[window - HOP + i] = previousOut
                 }
 
                 val pitch = detector.detect(samples)
@@ -118,9 +124,7 @@ class AudioEngine(private val onPitch: (Float?) -> Unit) {
 
     private companion object {
         const val SAMPLE_RATE = 44100
-        const val WINDOW = 4096
         const val HOP = 2048
         const val HOLD_FRAMES = 20 // ≈ 0.9 s
-        const val HIGH_PASS = 0.9943f // one-pole high-pass, ≈ 40 Hz at 44.1 kHz
     }
 }

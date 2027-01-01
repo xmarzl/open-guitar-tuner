@@ -50,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk="gitarren-tuner-v$VERSION.apk"
+          apk="opentuner-v$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           gh release create "v$VERSION" "$apk" \
             --title "v$VERSION" --generate-notes --target "$GITHUB_SHA"

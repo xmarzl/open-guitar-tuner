@@ -22,7 +22,7 @@ class PitchDetectorTest {
 
     @Test
     fun detectsAllStandardStrings() {
-        val standard = Tuning.ALL.first()
+        val standard = Tuning.GUITAR.first()
         for (note in standard.notes) {
             val expected = Tuning.frequency(note, 440f)
             val detected = detector.detect(tone(expected))
@@ -61,7 +61,7 @@ class PitchDetectorTest {
 
     @Test
     fun matchesNearestStringWithCents() {
-        val standard = Tuning.ALL.first()
+        val standard = Tuning.GUITAR.first()
         val match = standard.nearest(112f, 440f) // slightly sharp A2 (110 Hz)
         assertEquals(1, match.stringIndex)
         assertEquals(31.2f, match.cents, 0.5f)
@@ -70,7 +70,7 @@ class PitchDetectorTest {
 
     @Test
     fun chromaticMatchesAnyNote() {
-        val chromatic = Tuning.ALL.first { it.isChromatic }
+        val chromatic = Tuning.GUITAR.first { it.isChromatic }
         val match = chromatic.nearest(Tuning.frequency(61, 440f) * 1.01f, 440f) // sharp C♯4
         assertEquals(61, match.note)
         assertEquals(17.2f, match.cents, 0.5f)
@@ -78,7 +78,7 @@ class PitchDetectorTest {
 
     @Test
     fun openTuningsCoverAllKeys() {
-        fun notes(name: String) = Tuning.ALL.first { it.name == name }.labels().joinToString(" ")
+        fun notes(name: String) = Tuning.GUITAR.first { it.name == name }.labels().joinToString(" ")
         assertEquals("D2 A2 D3 F♯3 A3 D4", notes("Open D-Dur"))
         assertEquals("D2 A2 D3 F3 A3 D4", notes("Open D-Moll"))
         assertEquals("D2 G2 D3 G3 B3 D4", notes("Open G-Dur"))
@@ -86,9 +86,49 @@ class PitchDetectorTest {
         assertEquals("E2 B2 E3 G♯3 B3 E4", notes("Open E-Dur"))
         assertEquals("E♭2 B♭2 E♭3 G3 B♭3 E♭4", notes("Open E♭-Dur"))
         assertEquals("C♯2 G♯2 C♯3 E3 G♯3 C♯4", notes("Open C♯-Moll"))
-        assertEquals(24, Tuning.ALL.count { it.name.startsWith("Open ") })
-        assertEquals(Tuning.ALL.size, Tuning.ALL.map { it.name }.distinct().size)
+        assertEquals(24, Tuning.GUITAR.count { it.name.startsWith("Open ") })
+        assertEquals(Tuning.GUITAR.size, Tuning.GUITAR.map { it.name }.distinct().size)
         // Nothing tighter than standard tuning's top string or absurdly slack.
-        for (t in Tuning.ALL) for (n in t.notes) assertTrue(t.name, n in 34..64)
+        for (t in Tuning.GUITAR) for (n in t.notes) assertTrue(t.name, n in 34..64)
+    }
+
+    @Test
+    fun detectsBassStringsWithLongWindow() {
+        val bassSize = 8192
+        val bass = PitchDetector(sampleRate, bassSize, 27f)
+        for (note in Instrument.ALL.first { it.id == "bass5" }.standard.notes) {
+            val expected = Tuning.frequency(note, 440f)
+            val samples = FloatArray(bassSize) { i ->
+                val t = 2 * PI * expected * i / sampleRate
+                // A phone mic barely hears a bass fundamental: mostly overtones.
+                (0.05 * sin(t) + 0.3 * sin(2 * t + 0.5) + 0.2 * sin(3 * t + 1.1)).toFloat()
+            }
+            val detected = bass.detect(samples)
+            assertNotNull("note $note", detected)
+            assertEquals(expected, detected!!, expected * 0.003f)
+        }
+    }
+
+    @Test
+    fun lockedStringIsMeasuredHoweverFarOff() {
+        val standard = Tuning.GUITAR.first()
+        val match = standard.against(5, 262f, 440f) // high E string tuned down to about C4
+        assertEquals(5, match.stringIndex)
+        assertEquals(-398f, match.cents, 2f)
+    }
+
+    @Test
+    fun warnsOnlyAboutClearlyRaisedStrings() {
+        val guitar = Instrument.ALL.first()
+        fun raised(name: String) = guitar.tunings.first { it.name == name }.raisedAbove(guitar.standard)
+        assertEquals(0, raised("Drop D"))
+        assertEquals(0, raised("Open D-Dur"))
+        assertEquals(2, raised("Open E-Dur"))
+        assertEquals(2, raised("Open A-Moll"))
+        assertEquals(0, raised(Tuning.CHROMATIC_NAME))
+        for (instrument in Instrument.ALL) {
+            assertEquals(instrument.tunings.size, instrument.tunings.map { it.name }.distinct().size)
+            assertEquals(0, instrument.standard.raisedAbove(instrument.standard))
+        }
     }
 }

@@ -1,27 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M43,25 Q54,23 65,25 Q67,54 65,83 Q54,85 43,83 Q41,54 43,25 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="54" android:startY="25"
-                android:endX="54" android:endY="83">
-                <item android:offset="0" android:color="#E6C9504C" />
-                <item android:offset="0.3" android:color="#E6EEC65A" />
-                <item android:offset="0.5" android:color="#E67FB56A" />
-                <item android:offset="0.7" android:color="#E6EEC65A" />
-                <item android:offset="1" android:color="#E6C9504C" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- The tuner's position bar, brushed across the whole icon. -->
     <path
-        android:pathData="M36,54 L72,54"
-        android:strokeColor="#2F3A56"
-        android:strokeWidth="4"
+        android:pathData="M-6,54.6 Q30,52.6 54,54 T114,53.4"
+        android:strokeColor="#E62F3A56"
+        android:strokeWidth="5"
         android:strokeLineCap="round" />
 </vector>
