@@ -60,6 +60,9 @@ class MainActivity : Activity() {
         view.onStringClick = ::toggleLock
         view.onBodyClick = ::onBodyClick
         view.onThemeClick = ::toggleTheme
+        view.onSettingsClick = { showSettings() }
+        view.trailEnabled = prefs.getBoolean(KEY_TRAIL, true)
+        view.trailSeconds = prefs.getInt(KEY_TRAIL_SECONDS, 5).coerceIn(1, 10)
         view.onStrumClick = { setStrumMode(!strumMode) }
         root = FrameLayout(this)
         root.addView(view)
@@ -206,7 +209,7 @@ class MainActivity : Activity() {
     }
 
     /** Strings sharing notes or octaves in pairs cannot be told apart in one chord. */
-    private fun canStrum() = !tuning.isChromatic && tuning.notes.size <= 7
+    private fun canStrum() = prefs.getBoolean(KEY_STRUM, false) && !tuning.isChromatic && tuning.notes.size <= 7
 
     private fun onStrumStart() {
         view.hint = getString(R.string.hint_strum_ringing)
@@ -262,6 +265,7 @@ class MainActivity : Activity() {
         view.strumAvailable = canStrum()
         view.strumMode = strumMode
         view.clearTuned()
+        view.clearTrail()
         view.lockedString = -1
         view.instrumentName = instrument.name
         view.tuningName = tuning.name
@@ -307,9 +311,47 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showPicker(title: String, items: List<PickerView.Item>, selected: Int, onPick: (Int) -> Unit) {
+    /** Tapping a setting changes it and shows the list again. */
+    private fun showSettings(fadeIn: Boolean = true) {
+        fun onOff(on: Boolean) = getString(if (on) R.string.on else R.string.off)
+        val strum = prefs.getBoolean(KEY_STRUM, false)
+        val items = listOf(
+            PickerView.Item(getString(R.string.setting_trail, onOff(view.trailEnabled)), getString(R.string.setting_trail_info)),
+            PickerView.Item(getString(R.string.setting_trail_length, view.trailSeconds), getString(R.string.setting_trail_length_info)),
+            PickerView.Item(getString(R.string.setting_strum, onOff(strum)), getString(R.string.setting_strum_info)),
+        )
+        showPicker(getString(R.string.settings), items, -1, fadeIn) { which ->
+            when (which) {
+                0 -> {
+                    view.trailEnabled = !view.trailEnabled
+                    prefs.edit().putBoolean(KEY_TRAIL, view.trailEnabled).apply()
+                    showSettings(fadeIn = false)
+                }
+                1 -> chooseTrailLength()
+                2 -> {
+                    prefs.edit().putBoolean(KEY_STRUM, !strum).apply()
+                    applySettings()
+                    if (hasMicPermission()) startListening()
+                    showSettings(fadeIn = false)
+                }
+            }
+        }
+    }
+
+    private fun chooseTrailLength() {
+        val items = (1..10).map { PickerView.Item(resources.getQuantityString(R.plurals.seconds, it, it)) }
+        showPicker(getString(R.string.dialog_trail_length), items, view.trailSeconds - 1, fadeIn = false) { which ->
+            view.trailSeconds = which + 1
+            prefs.edit().putInt(KEY_TRAIL_SECONDS, which + 1).apply()
+            showSettings(fadeIn = false)
+        }
+    }
+
+    private fun showPicker(
+        title: String, items: List<PickerView.Item>, selected: Int, fadeIn: Boolean = true, onPick: (Int) -> Unit,
+    ) {
         picker?.dismiss()
-        picker = PickerView(this, title, items, selected, onPick).also { root.addView(it) }
+        picker = PickerView(this, title, items, selected, fadeIn, onPick).also { root.addView(it) }
     }
 
     private fun toggleTheme() {
@@ -354,6 +396,9 @@ class MainActivity : Activity() {
         const val KEY_TUNING = "tuning_name"
         const val KEY_REFERENCE = "reference"
         const val KEY_DARK = "dark"
+        const val KEY_TRAIL = "trail"
+        const val KEY_TRAIL_SECONDS = "trail_seconds"
+        const val KEY_STRUM = "strum"
         const val MIN_REFERENCE = 415
         const val MAX_REFERENCE = 466
 

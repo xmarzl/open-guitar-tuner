@@ -64,6 +64,15 @@ class PitchDetector(
             if (tau <= tauMin) return null
         }
 
+        // If the fundamental is faint, the octave overtone already looks periodic - but the true
+        // period still fits clearly better. For a correct reading both fit about equally well.
+        for (attempt in 0 until 2) {
+            val doubled = lowestNear(2 * tau) ?: break
+            val depth = depthAt(tau)
+            if (depth < OCTAVE_MIN_DEPTH || depthAt(doubled) > OCTAVE_RATIO * depth) break
+            tau = doubled
+        }
+
         // Parabolic interpolation for sub-sample accuracy.
         val a = diff[tau - 1]
         val b = diff[tau]
@@ -73,8 +82,26 @@ class PitchDetector(
         return sampleRate / refined
     }
 
+    /** The deepest lag within 3 % of [lag], or null if that is out of range. */
+    private fun lowestNear(lag: Int): Int? {
+        val reach = (lag * 0.03f).toInt() + 1
+        if (lag + reach >= tauMax) return null
+        return (lag - reach..lag + reach).minByOrNull { diff[it] }
+    }
+
+    /** Depth of the dip at [tau] between the samples (0 = perfectly periodic). */
+    private fun depthAt(tau: Int): Float {
+        val a = diff[tau - 1]
+        val b = diff[tau]
+        val c = diff[tau + 1]
+        val curve = a - 2 * b + c
+        return if (curve > 0f) (b - (a - c) * (a - c) / (8 * curve)).coerceAtLeast(0f) else b
+    }
+
     private companion object {
         const val THRESHOLD = 0.15f
+        const val OCTAVE_MIN_DEPTH = 0.006f
+        const val OCTAVE_RATIO = 0.4f
         const val FALLBACK_THRESHOLD = 0.3f
         const val FALLBACK_MARGIN = 0.06f
 

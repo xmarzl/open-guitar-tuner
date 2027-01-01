@@ -62,8 +62,23 @@ class StrumAnalyzer(private val sampleRate: Int, private val targets: FloatArray
 
     private class Peak(val hz: Double, val magnitude: Double)
 
-    /** Deviation of each string in cents, null where no clear tone was found. */
+    /**
+     * Deviation of each string in cents, null where no clear tone was found. Both halves of the
+     * chord have to agree with the whole; a string that wavers is better reported as unknown.
+     */
     fun analyze(samples: FloatArray): List<Float?> {
+        val half = samples.size / 2
+        val whole = read(samples)
+        val first = read(samples.copyOfRange(0, half))
+        val second = read(samples.copyOfRange(half, samples.size))
+        return whole.mapIndexed { i, cents ->
+            cents?.takeIf {
+                listOf(first[i], second[i]).all { part -> part != null && abs(part - cents) <= AGREE_CENTS }
+            }
+        }
+    }
+
+    private fun read(samples: FloatArray): List<Float?> {
         val magnitude = spectrum(samples)
         val binHz = sampleRate.toDouble() / samples.size
         val result = arrayOfNulls<Float>(targets.size)
@@ -183,6 +198,7 @@ class StrumAnalyzer(private val sampleRate: Int, private val targets: FloatArray
 
         /** How far off a string may be to be recognised as itself. */
         const val RANGE_CENTS = 60.0
+        private const val AGREE_CENTS = 8f
         private const val OVERTONE_CENTS = 6.0
         private const val OWN_PEAK_SHARE = 0.2
         private const val PEAK_OVER_FLOOR = 6.0

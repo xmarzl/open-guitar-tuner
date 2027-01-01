@@ -30,4 +30,18 @@
     <string name="hint_strum_ringing">Klingen lassen …</string>
     <string name="hint_strum_done">Nochmal anschlagen oder Saite antippen zum Feinstimmen</string>
     <string name="hint_strum_failed">Nichts erkannt – nochmal kräftiger anschlagen</string>
+    <string name="settings">Einstellungen</string>
+    <string name="on">an</string>
+    <string name="off">aus</string>
+    <string name="setting_trail">Zeitstreifen: %1$s</string>
+    <string name="setting_trail_info">Verlauf der Note, rechts ist jetzt</string>
+    <string name="setting_trail_length">Länge: %1$d s</string>
+    <string name="setting_trail_length_info">1 bis 10 Sekunden</string>
+    <string name="setting_strum">Alle Saiten: %1$s</string>
+    <string name="setting_strum_info">Experimentell – nur grobe Übersicht</string>
+    <string name="dialog_trail_length">Länge des Zeitstreifens</string>
+    <plurals name="seconds">
+        <item quantity="one">%d Sekunde</item>
+        <item quantity="other">%d Sekunden</item>
+    </plurals>
 </resources>

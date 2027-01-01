@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
@@ -26,9 +27,17 @@ class StrumTest {
                 val amp = volume * loud * rnd.nextDouble(0.3, 1.0) / k * if (fk < 100) 0.35 else 1.0
                 val phase = rnd.nextDouble(2 * PI)
                 val decay = 0.8 + 0.3 * k
+                // A rotating, shrinking pointer: much faster than a sine per sample.
+                val shrink = exp(-decay / rate)
+                val turnRe = shrink * cos(2 * PI * fk / rate)
+                val turnIm = shrink * sin(2 * PI * fk / rate)
+                var re = amp * cos(phase)
+                var im = amp * sin(phase)
                 for (i in out.indices) {
-                    val t = i / rate.toDouble()
-                    out[i] += amp * exp(-decay * t) * sin(2 * PI * fk * t + phase)
+                    out[i] += im
+                    val next = re * turnRe - im * turnIm
+                    im = re * turnIm + im * turnRe
+                    re = next
                 }
             }
         }

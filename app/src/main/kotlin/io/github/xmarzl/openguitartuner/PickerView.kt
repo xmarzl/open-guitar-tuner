@@ -24,6 +24,7 @@ class PickerView(
     title: String,
     items: List<Item>,
     selected: Int,
+    fadeIn: Boolean = true,
     private val onPick: (Int) -> Unit,
 ) : FrameLayout(context) {
 
@@ -91,8 +92,10 @@ class PickerView(
             })
         }
 
-        alpha = 0f
-        animate().alpha(1f).setDuration(160).start()
+        if (fadeIn) {
+            alpha = 0f
+            animate().alpha(1f).setDuration(160).start()
+        }
     }
 
     private fun row(item: Item, isSelected: Boolean): TextView = TextView(context).apply {

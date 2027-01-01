@@ -7,6 +7,7 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import kotlin.concurrent.thread
+import kotlin.math.sqrt
 
 /** Records from the microphone and reports the detected pitch on the main thread. */
 class AudioEngine(
@@ -78,9 +79,7 @@ class AudioEngine(
         val detector = PitchDetector(SAMPLE_RATE, window, minFrequency)
         val chunk = ShortArray(HOP)
         val samples = FloatArray(window)
-        val recent = FloatArray(3)
-        var recentCount = 0
-        var missed = 0
+        val tracker = PitchTracker()
         var previousIn = 0f
         var previousOut = 0f
         try {
@@ -118,20 +117,9 @@ class AudioEngine(
                 }
 
                 val pitch = detector.detect(samples)
-                val result: Float?
-                if (pitch == null) {
-                    // Keep the last reading on screen through short dropouts while a note decays.
-                    missed++
-                    if (missed < HOLD_FRAMES) continue
-                    recentCount = 0
-                    result = null
-                } else {
-                    missed = 0
-                    // Median of the last three readings suppresses single outliers.
-                    recent[recentCount % 3] = pitch
-                    recentCount++
-                    result = if (recentCount < 3) pitch else median(recent[0], recent[1], recent[2])
-                }
+                var energy = 0f
+                for (i in window - HOP until window) energy += samples[i] * samples[i]
+                val result = tracker.update(pitch, sqrt(energy / HOP))
                 mainHandler.post { if (running) onPitch(result) }
             }
         } finally {
@@ -144,11 +132,8 @@ class AudioEngine(
         }
     }
 
-    private fun median(a: Float, b: Float, c: Float) = maxOf(minOf(a, b), minOf(maxOf(a, b), c))
-
     private companion object {
         const val SAMPLE_RATE = 44100
         const val HOP = 2048
-        const val HOLD_FRAMES = 20 // ≈ 0.9 s
     }
 }

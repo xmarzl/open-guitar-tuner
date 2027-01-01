@@ -72,6 +72,13 @@ class TunerView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Whether the bar leaves a strip of its last [trailSeconds] seconds behind. */
+    var trailEnabled: Boolean = true
+        set(value) { field = value; trail.clear(); invalidate() }
+    var trailSeconds: Int
+        get() = trail.seconds
+        set(value) { trail.seconds = value; invalidate() }
+
     /** Shown while no note sounds. */
     var hint: String = ""
         set(value) { field = value; invalidate() }
@@ -92,6 +99,7 @@ class TunerView(context: Context) : View(context) {
     var onFooterClick: (() -> Unit)? = null
     var onThemeClick: (() -> Unit)? = null
     var onStrumClick: (() -> Unit)? = null
+    var onSettingsClick: (() -> Unit)? = null
 
     private val dp = resources.displayMetrics.density
     private val serif = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
@@ -111,7 +119,9 @@ class TunerView(context: Context) : View(context) {
     private var background: Bitmap? = null
     private val chips = Array(3) { RectF() }
     private val strip = RectF()
+    private val trail = PitchTrail(dp)
     private val themeButton = RectF()
+    private val settingsButton = RectF()
     private val strumButton = RectF()
     private var strumLoop = Path()
     private var strumModeSince = 0L
@@ -182,6 +192,8 @@ class TunerView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun clearTrail() = trail.clear()
+
     /** Repaints everything after the palette changed. */
     fun repaint() = layoutAndPaintBackground()
 
@@ -233,6 +245,8 @@ class TunerView(context: Context) : View(context) {
         themeButton.set(w - 14 * dp - button, chips[2].bottom + 10 * dp, w - 14 * dp, chips[2].bottom + 10 * dp + button)
 
         // The colour scale fills the whole screen; this is the part the bar travels through.
+        settingsButton.set(themeButton)
+        settingsButton.offset(-button - 8 * dp, 0f)
         strumButton.set(14 * dp, themeButton.top, 14 * dp + 112 * dp, themeButton.bottom)
         strumLoop = scribbledFrame(strumButton)
 
@@ -318,6 +332,7 @@ class TunerView(context: Context) : View(context) {
 
         wc.wash(c, themeButton, themeButton.width() / 2, null, p.patchRgb, p.patchStrength, grain, rnd)
 
+        wc.wash(c, settingsButton, settingsButton.width() / 2, null, p.patchRgb, p.patchStrength, grain, rnd)
         if (strumAvailable) {
             wc.wash(c, strumButton, strumButton.height() / 2, null, p.patchRgb, p.patchStrength, grain, rnd)
         }
@@ -344,13 +359,17 @@ class TunerView(context: Context) : View(context) {
         var animating = if (strumMode) {
             drawStrumBars(canvas)
         } else {
-            drawBar(canvas).also { drawFrequency(canvas) }
+            val trailMoving = trailEnabled && trail.draw(canvas, strip, SystemClock.uptimeMillis(), palette)
+            val barMoving = drawBar(canvas)
+            drawFrequency(canvas)
+            trailMoving || barMoving
         }
         animating = drawStrumButton(canvas) || animating
         animating = drawStrings(canvas) || animating
         drawMessage(canvas)
         drawFooter(canvas)
         drawThemeButton(canvas)
+        drawSettingsButton(canvas)
 
         if (animating) postInvalidateOnAnimation()
     }
@@ -402,6 +421,8 @@ class TunerView(context: Context) : View(context) {
         if (barAlpha < 0.02f) barPos = target else barPos += (target - barPos) * 0.22f
         barAlpha += (targetAlpha - barAlpha) * 0.18f
 
+        if (active && trailEnabled) trail.add(SystemClock.uptimeMillis(), barPos, inTune())
+
         if (barAlpha > 0.01f) {
             val y = strip.top + barPos * strip.height()
             val color = if (inTune()) palette.inTune else palette.ink
@@ -416,7 +437,7 @@ class TunerView(context: Context) : View(context) {
             linePaint.strokeWidth = 5 * dp
             c.drawLine(left + 5 * dp, y + 0.8f * dp, right - 3 * dp, y - 0.6f * dp, linePaint)
         }
-        return abs(target - barPos) > 0.0005f || abs(targetAlpha - barAlpha) > 0.01f
+        return (active && trailEnabled) || abs(target - barPos) > 0.0005f || abs(targetAlpha - barAlpha) > 0.01f
     }
 
     private fun drawStrumButton(c: Canvas): Boolean {
@@ -606,6 +627,20 @@ class TunerView(context: Context) : View(context) {
         }
     }
 
+    /** Three sliders. */
+    private fun drawSettingsButton(c: Canvas) {
+        val cx = settingsButton.centerX()
+        val cy = settingsButton.centerY()
+        linePaint.color = palette.ink
+        linePaint.strokeWidth = 2.2f * dp
+        fillPaint.color = palette.ink
+        for (k in -1..1) {
+            val y = cy + k * 7.5f * dp
+            c.drawLine(cx - 11 * dp, y, cx + 11 * dp, y, linePaint)
+            c.drawCircle(cx + (if (k == 0) 5 else -4) * dp, y, 3.6f * dp, fillPaint)
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_UP) {
             val x = event.x
@@ -616,7 +651,9 @@ class TunerView(context: Context) : View(context) {
                     x < (chips[1].right + chips[2].left) / 2 -> onTuningClick?.invoke()
                     else -> onHertzClick?.invoke()
                 }
-                x > themeButton.left - 8 * dp && y < themeButton.bottom + 8 * dp -> onThemeClick?.invoke()
+                x > themeButton.left - 4 * dp && y < themeButton.bottom + 8 * dp -> onThemeClick?.invoke()
+                x > settingsButton.left - 8 * dp && y < settingsButton.bottom + 8 * dp ->
+                    onSettingsClick?.invoke()
                 strumAvailable && x < strumButton.right + 8 * dp && y < strumButton.bottom + 8 * dp ->
                     onStrumClick?.invoke()
                 y > stringY(stringCount - 1) + stringRadius + 12 * dp -> onFooterClick?.invoke()

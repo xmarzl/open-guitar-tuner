@@ -139,4 +139,29 @@ class PitchDetectorTest {
         assertEquals(9, twelve.standard.nearest(392f, 440f).stringIndex) // G4, octave of the G course
         assertTrue(twelve.tunings.all { it.isChromatic || it.notes.size == 12 })
     }
+
+    /** A phone mic hardly hears the lowest fundamentals: the octave overtone dominates. */
+    @Test
+    fun weakFundamentalIsNotReadAnOctaveHigh() {
+        val rnd = Random(4)
+        for (hz in listOf(69.3f, 73.4f, 82.4f, 110f)) for (odd in listOf(0.03, 0.06, 0.12)) {
+            val samples = FloatArray(size) { i ->
+                val t = 2 * PI * hz * i / sampleRate
+                (0.1 * (odd * sin(t) + 0.5 * sin(2 * t + 0.5) + odd * sin(3 * t + 1.1) + 0.2 * sin(4 * t + 2)) +
+                    rnd.nextDouble(-0.001, 0.001)).toFloat()
+            }
+            val detected = detector.detect(samples)
+            assertNotNull("$hz/$odd", detected)
+            assertEquals("odd overtones $odd", hz, detected!!, hz * 0.005f)
+        }
+    }
+
+    /** The octave check must not pull clean high notes down. */
+    @Test
+    fun highNotesStayWhereTheyAre() {
+        for (note in 55..81) {
+            val expected = Tuning.frequency(note, 440f)
+            assertEquals("note $note", expected, detector.detect(tone(expected))!!, expected * 0.004f)
+        }
+    }
 }
