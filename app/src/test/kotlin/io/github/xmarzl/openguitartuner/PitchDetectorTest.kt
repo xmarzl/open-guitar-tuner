@@ -131,4 +131,12 @@ class PitchDetectorTest {
             assertEquals(0, instrument.standard.raisedAbove(instrument.standard))
         }
     }
+
+    @Test
+    fun twelveStringHasOctaveAndUnisonPartners() {
+        val twelve = Instrument.ALL.first { it.id == "guitar12" }
+        assertEquals("E2  A2  D3  G3  B3  E4\nE3  A3  D4  G4  B3  E4", twelve.standard.description())
+        assertEquals(9, twelve.standard.nearest(392f, 440f).stringIndex) // G4, octave of the G course
+        assertTrue(twelve.tunings.all { it.isChromatic || it.notes.size == 12 })
+    }
 }

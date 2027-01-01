@@ -3,7 +3,7 @@
 Android-Gitarrenstimmgerät im Aquarell-Look. Vollbild, nur Hochformat.
 
 - **Obere Leiste:** Instrument, Tuning und Kammerton in Hertz (415–466 Hz) – jeweils antippen, die
-  Auswahl öffnet sich als Aquarell-Popup. Instrumente: Gitarre, 7-Saiter, Bass (4/5 Saiten), Ukulele,
+  Auswahl öffnet sich als Aquarell-Popup. Instrumente: Gitarre, 7-Saiter, 12-Saiter, Bass (4/5 Saiten), Ukulele,
   Banjo, Mandoline, Violine, Bratsche, Cello.
 - **Farbskala:** Der ganze Bildschirm ist rot – gelb – grün – gelb – rot. Der Balken über die volle
   Breite zeigt, wie weit die angeschlagene Saite vom Zielton entfernt ist (oben = zu hoch, unten = zu
@@ -13,7 +13,7 @@ Android-Gitarrenstimmgerät im Aquarell-Look. Vollbild, nur Hochformat.
   wird sie von Hand eingekreist.
 - **Reißwarnung:** Tunings, die Saiten zwei Halbtöne oder mehr über die Standardstimmung spannen,
   sind in der Auswahl und auf dem Hauptbildschirm markiert.
-- **Dunkles Aquarell:** Mond/Sonne unten rechts schaltet um; Voreinstellung ist der Systemmodus.
+- **Dunkles Aquarell:** Mond/Sonne rechts unter der oberen Leiste schaltet um; Voreinstellung ist der Systemmodus.
 
 Die Tonhöhe wird mit dem YIN-Algorithmus aus dem Mikrofonsignal bestimmt; die App braucht dafür
 die Mikrofon-Berechtigung. Mindestversion: Android 9.

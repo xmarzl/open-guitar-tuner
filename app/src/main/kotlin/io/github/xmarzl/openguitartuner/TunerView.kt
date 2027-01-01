@@ -48,7 +48,11 @@ class TunerView(context: Context) : View(context) {
 
     /** The string the user pinned, or -1 when the closest string is picked automatically. */
     var lockedString: Int = -1
-        set(value) { field = value; invalidate() }
+        set(value) {
+            if (field != value) lockedSince = SystemClock.uptimeMillis()
+            field = value
+            invalidate()
+        }
 
     /** Shown while no note sounds. */
     var hint: String = ""
@@ -87,7 +91,7 @@ class TunerView(context: Context) : View(context) {
     private var background: Bitmap? = null
     private val chips = Array(3) { RectF() }
     private val strip = RectF()
-    private var stringsY = 0f
+    private val themeButton = RectF()
     private var stringRadius = 0f
     private var numberSize = 0f
 
@@ -100,6 +104,11 @@ class TunerView(context: Context) : View(context) {
     /** Strings already in tune, with the time their circle started to be drawn. */
     private val tunedSince = HashMap<Int, Long>()
     private var circles: List<Path> = emptyList()
+
+    /** A second, wider loop that marks the pinned string. */
+    private var outerCircles: List<Path> = emptyList()
+    private var activeSince = 0L
+    private var lockedSince = 0L
     private val circleMeasure = PathMeasure()
     private val circleSegment = Path()
 
@@ -116,6 +125,9 @@ class TunerView(context: Context) : View(context) {
 
     /** Shows a detected pitch, or clears the display when [hz] is null. */
     fun showPitch(hz: Float?, stringIndex: Int = -1, centsOff: Float = 0f) {
+        if (hz != null && (frequency == null || stringIndex != activeString)) {
+            activeSince = SystemClock.uptimeMillis()
+        }
         frequency = hz
         activeString = stringIndex
         cents = centsOff
@@ -157,9 +169,18 @@ class TunerView(context: Context) : View(context) {
         layoutAndPaintBackground()
     }
 
-    private fun slotWidth() = (width - 32 * dp) / stringCount
+    /** Many strings (12-string guitar) are split into rows of six: main strings, then octaves. */
+    private val perRow: Int get() = if (stringCount > 7) 6 else stringCount
+    private val rows: Int get() = (stringCount + perRow - 1) / perRow
 
-    private fun stringX(index: Int) = 16 * dp + slotWidth() * (index + 0.5f)
+    private fun slotWidth() = (width - 32 * dp) / perRow
+
+    private fun rowHeight() = 2 * stringRadius + 20 * dp
+
+    private fun stringX(index: Int) = 16 * dp + slotWidth() * (index % perRow + 0.5f)
+
+    private fun stringY(index: Int) =
+        height - insetBottom - 44 * dp - stringRadius - (rows - 1 - index / perRow) * rowHeight()
 
     private fun layoutAndPaintBackground() {
         val w = width.toFloat()
@@ -175,11 +196,17 @@ class TunerView(context: Context) : View(context) {
         }
 
         stringRadius = minOf(21 * dp, slotWidth() * 0.4f)
-        stringsY = h - insetBottom - 44 * dp - stringRadius
+        // Right below the top bar, clear of rounded screen corners.
+        val button = 46 * dp
+        themeButton.set(w - 14 * dp - button, chips[2].bottom + 10 * dp, w - 14 * dp, chips[2].bottom + 10 * dp + button)
+
         // The colour scale fills the whole screen; this is the part the bar travels through.
-        strip.set(0f, chips[0].bottom + 30 * dp, w, stringsY - stringRadius - 64 * dp)
+        strip.set(0f, chips[0].bottom + 30 * dp, w, stringY(0) - stringRadius - 64 * dp)
         numberSize = minOf(w * 0.5f, 230 * dp) * 0.27f
-        circles = List(stringCount) { scribbledCircle(stringX(it), stringsY, stringRadius, it) }
+        circles = List(stringCount) { scribbledCircle(stringX(it), stringY(it), stringRadius, it) }
+        outerCircles = List(stringCount) {
+            scribbledCircle(stringX(it), stringY(it), stringRadius * 1.11f, 20 + it)
+        }
 
         background?.recycle()
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -235,10 +262,13 @@ class TunerView(context: Context) : View(context) {
 
         for (chip in chips) wc.wash(c, chip, 22 * dp, null, p.patchRgb, p.patchStrength, grain, rnd)
 
+        wc.wash(c, themeButton, themeButton.width() / 2, null, p.patchRgb, p.patchStrength, grain, rnd)
+
         val dot = RectF()
         for (i in 0 until stringCount) {
             val cx = stringX(i)
-            dot.set(cx - stringRadius, stringsY - stringRadius, cx + stringRadius, stringsY + stringRadius)
+            val cy = stringY(i)
+            dot.set(cx - stringRadius, cy - stringRadius, cx + stringRadius, cy + stringRadius)
             wc.wash(c, dot, stringRadius, null, p.patchRgb, p.patchStrength, grain, rnd)
         }
     }
@@ -258,6 +288,7 @@ class TunerView(context: Context) : View(context) {
         animating = drawStrings(canvas) || animating
         drawMessage(canvas)
         drawFooter(canvas)
+        drawThemeButton(canvas)
 
         if (animating) postInvalidateOnAnimation()
     }
@@ -364,46 +395,47 @@ class TunerView(context: Context) : View(context) {
         c.drawText(text, x, y, textPaint)
     }
 
-    /** Labels, lock and "in tune" circles of the string row; true while a circle is being drawn. */
+    /**
+     * The string row. The sounding or pinned string is outlined by hand in ink, a pinned one
+     * with a second loop; strings in tune get a green outline. True while a loop is being drawn.
+     */
     private fun drawStrings(c: Canvas): Boolean {
         var animating = false
-        val now = SystemClock.uptimeMillis()
         for (i in 0 until minOf(stringLabels.size, stringCount)) {
-            val cx = stringX(i)
             val active = i == activeString && frequency != null
             val locked = i == lockedString
 
-            if (locked) {
-                // Pinned: a solid drop of ink with the note left blank in it.
-                fillPaint.color = withAlpha(palette.ink, 225)
-                c.drawCircle(cx, stringsY, stringRadius * 1.02f, fillPaint)
-            } else if (active) {
-                fillPaint.color = withAlpha(if (inTune()) palette.inTune else palette.ink, 70)
-                c.drawCircle(cx, stringsY, stringRadius * 1.04f, fillPaint)
-                c.drawCircle(cx + dp, stringsY - dp, stringRadius * 0.9f, fillPaint)
-            }
-
             textPaint.typeface = if (active || locked) serifBold else serif
-            textPaint.textSize = stringRadius * 0.72f
+            textPaint.textSize = stringRadius * 0.76f
             val dimmed = lockedString >= 0 && !locked
-            textPaint.color = when {
-                locked -> palette.paper
-                else -> withAlpha(palette.ink, if (active) 255 else if (dimmed) 110 else 200)
-            }
+            textPaint.color = withAlpha(palette.ink, if (active || locked) 255 else if (dimmed) 120 else 200)
             fitText(stringLabels[i], stringRadius * 1.7f)
-            c.drawText(stringLabels[i], cx, stringsY + stringRadius * 0.26f, textPaint)
+            c.drawText(stringLabels[i], stringX(i), stringY(i) + stringRadius * 0.26f, textPaint)
 
-            val since = tunedSince[i] ?: continue
-            val progress = ((now - since) / CIRCLE_MILLIS).coerceIn(0f, 1f)
-            if (progress < 1f) animating = true
-            circleMeasure.setPath(circles[i], false)
-            circleSegment.rewind()
-            circleMeasure.getSegment(0f, circleMeasure.length * progress, circleSegment, true)
-            linePaint.color = withAlpha(palette.inTune, 235)
-            linePaint.strokeWidth = 2.4f * dp
-            c.drawPath(circleSegment, linePaint)
+            val tuned = tunedSince[i]
+            if (tuned != null) {
+                animating = drawLoop(c, circles[i], palette.inTune, tuned) || animating
+            } else if (locked || active) {
+                val since = if (locked) lockedSince else activeSince
+                animating = drawLoop(c, circles[i], palette.ink, since) || animating
+            }
+            if (locked) {
+                animating = drawLoop(c, outerCircles[i], palette.ink, lockedSince) || animating
+            }
         }
         return animating
+    }
+
+    /** Draws a loop as far as the pen got since [since]; true while it is unfinished. */
+    private fun drawLoop(c: Canvas, loop: Path, color: Int, since: Long): Boolean {
+        val progress = ((SystemClock.uptimeMillis() - since) / CIRCLE_MILLIS).coerceIn(0f, 1f)
+        circleMeasure.setPath(loop, false)
+        circleSegment.rewind()
+        circleMeasure.getSegment(0f, circleMeasure.length * progress, circleSegment, true)
+        linePaint.color = withAlpha(color, 235)
+        linePaint.strokeWidth = 2.4f * dp
+        c.drawPath(circleSegment, linePaint)
+        return progress < 1f
     }
 
     private fun drawMessage(c: Canvas) {
@@ -423,32 +455,34 @@ class TunerView(context: Context) : View(context) {
             textPaint.textSize = 13 * dp
             textPaint.color = withAlpha(palette.ink, 200)
             textPaint.isUnderlineText = true
-            fitText(footer, width - 112 * dp)
+            fitText(footer, width - 48 * dp)
             c.drawText(footer, width / 2f, baseline, textPaint)
             textPaint.isUnderlineText = false
         }
+    }
 
-        // Theme switch: a moon leads to the dark painting, a sun back to the light one.
-        val cx = width - 30 * dp
-        val cy = baseline - 5 * dp
-        linePaint.color = withAlpha(palette.ink, 220)
-        linePaint.strokeWidth = 1.7f * dp
+    /** Theme switch: a moon leads to the dark painting, a sun back to the light one. */
+    private fun drawThemeButton(c: Canvas) {
+        val cx = themeButton.centerX()
+        val cy = themeButton.centerY()
         if (palette.dark) {
-            c.drawCircle(cx, cy, 4.2f * dp, linePaint)
+            linePaint.color = palette.ink
+            linePaint.strokeWidth = 2.4f * dp
+            c.drawCircle(cx, cy, 6 * dp, linePaint)
             for (k in 0 until 8) {
                 val a = k * TWO_PI / 8
                 c.drawLine(
-                    cx + cos(a) * 6.6f * dp, cy + sin(a) * 6.6f * dp,
-                    cx + cos(a) * 9 * dp, cy + sin(a) * 9 * dp, linePaint
+                    cx + cos(a) * 10 * dp, cy + sin(a) * 10 * dp,
+                    cx + cos(a) * 13.5f * dp, cy + sin(a) * 13.5f * dp, linePaint
                 )
             }
         } else {
             val moon = Path()
-            moon.addCircle(cx, cy, 7.5f * dp, Path.Direction.CW)
+            moon.addCircle(cx, cy, 12 * dp, Path.Direction.CW)
             val bite = Path()
-            bite.addCircle(cx + 4.5f * dp, cy - 3 * dp, 6.5f * dp, Path.Direction.CW)
+            bite.addCircle(cx + 7 * dp, cy - 5 * dp, 10.5f * dp, Path.Direction.CW)
             moon.op(bite, Path.Op.DIFFERENCE)
-            fillPaint.color = withAlpha(palette.ink, 220)
+            fillPaint.color = palette.ink
             c.drawPath(moon, fillPaint)
         }
     }
@@ -463,11 +497,12 @@ class TunerView(context: Context) : View(context) {
                     x < (chips[1].right + chips[2].left) / 2 -> onTuningClick?.invoke()
                     else -> onHertzClick?.invoke()
                 }
-                y > stringsY + stringRadius + 12 * dp ->
-                    if (x > width - 60 * dp) onThemeClick?.invoke() else onFooterClick?.invoke()
-                y > stringsY - stringRadius - 12 * dp -> {
-                    val index = ((x - 16 * dp) / slotWidth()).toInt().coerceIn(0, stringCount - 1)
-                    onStringClick?.invoke(index)
+                x > themeButton.left - 8 * dp && y < themeButton.bottom + 8 * dp -> onThemeClick?.invoke()
+                y > stringY(stringCount - 1) + stringRadius + 12 * dp -> onFooterClick?.invoke()
+                y > stringY(0) - stringRadius - 12 * dp -> {
+                    val column = ((x - 16 * dp) / slotWidth()).toInt().coerceIn(0, perRow - 1)
+                    val row = ((y - stringY(0) + rowHeight() / 2) / rowHeight()).toInt().coerceIn(0, rows - 1)
+                    onStringClick?.invoke((row * perRow + column).coerceAtMost(stringCount - 1))
                 }
                 else -> onBodyClick?.invoke()
             }

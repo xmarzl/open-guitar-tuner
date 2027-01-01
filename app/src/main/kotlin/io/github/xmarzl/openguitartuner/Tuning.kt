@@ -19,6 +19,16 @@ class Tuning(
 
     fun labels(): List<String> = notes.map { noteName(it, spelling) }
 
+    /** The notes as text, 12-string tunings on two lines (main strings, octave strings). */
+    fun description(): String =
+        labels().chunked(if (notes.size > 7) 6 else 7).joinToString("\n") { it.joinToString("  ") }
+
+    /**
+     * The same tuning on a 12-string guitar: the six main strings, then their thin partners -
+     * an octave up for the four low courses, in unison for the two high ones.
+     */
+    fun doubled() = Tuning(name, notes + notes.mapIndexed { i, n -> if (i < 4) n + 12 else n }, spelling)
+
     /** Finds the string closest to [hz]; cents is positive when [hz] is sharp. */
     fun nearest(hz: Float, a4: Float): Match {
         if (isChromatic) {
@@ -115,6 +125,10 @@ class Instrument(
                     Tuning("Drop A", listOf(33, 40, 45, 50, 55, 59, 64)),
                     Tuning("Halbton tiefer", listOf(34, 39, 44, 49, 54, 58, 63)),
                 )
+            ),
+            Instrument(
+                "guitar12", "12-Saiter",
+                Tuning.GUITAR.map { if (it.isChromatic) Tuning.chromatic() else it.doubled() }
             ),
             Instrument(
                 "bass", "Bass", listOf(

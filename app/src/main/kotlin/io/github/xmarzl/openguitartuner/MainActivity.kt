@@ -238,7 +238,7 @@ class MainActivity : Activity() {
     }
 
     private fun chooseInstrument() {
-        val items = Instrument.ALL.map { PickerView.Item(it.name, it.standard.labels().joinToString("  ")) }
+        val items = Instrument.ALL.map { PickerView.Item(it.name, it.standard.description()) }
         showPicker(getString(R.string.dialog_instrument), items, Instrument.ALL.indexOf(instrument)) { which ->
             instrument = Instrument.ALL[which]
             tuning = savedTuning(instrument)
@@ -250,7 +250,7 @@ class MainActivity : Activity() {
 
     private fun chooseTuning() {
         val items = instrument.tunings.map {
-            val notes = if (it.isChromatic) getString(R.string.all_notes) else it.labels().joinToString("  ")
+            val notes = if (it.isChromatic) getString(R.string.all_notes) else it.description()
             val warning = tensionWarning(it)
             PickerView.Item(it.name, if (warning.isEmpty()) notes else "$notes\n$warning")
         }
