@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private var tuning = instrument.standard
     private var referenceHz = 440
     private var lockedString = -1
+    private var strumMode = false
     private var permissionAsked = false
 
     // The string currently held inside the green zone, and since when.
@@ -59,6 +60,7 @@ class MainActivity : Activity() {
         view.onStringClick = ::toggleLock
         view.onBodyClick = ::onBodyClick
         view.onThemeClick = ::toggleTheme
+        view.onStrumClick = { setStrumMode(!strumMode) }
         root = FrameLayout(this)
         root.addView(view)
         setContentView(root)
@@ -140,10 +142,12 @@ class MainActivity : Activity() {
 
     private fun startListening() {
         stopListening()
-        val started = AudioEngine(instrument.lowRange, ::onPitch)
+        val a4 = referenceHz.toFloat()
+        val targets = if (strumMode) tuning.notes.map { Tuning.frequency(it, a4) }.toFloatArray() else null
+        val started = AudioEngine(instrument.lowRange, targets, ::onStrumStart, ::onStrum, ::onPitch)
         if (started.start()) {
             engine = started
-            view.hint = getString(R.string.hint_listening)
+            view.hint = getString(if (strumMode) R.string.hint_strum else R.string.hint_listening)
         } else {
             view.hint = getString(R.string.hint_mic_error)
         }
@@ -195,6 +199,32 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun setStrumMode(on: Boolean) {
+        strumMode = on
+        applySettings()
+        if (hasMicPermission()) startListening()
+    }
+
+    /** Strings sharing notes or octaves in pairs cannot be told apart in one chord. */
+    private fun canStrum() = !tuning.isChromatic && tuning.notes.size <= 7
+
+    private fun onStrumStart() {
+        view.hint = getString(R.string.hint_strum_ringing)
+    }
+
+    private fun onStrum(cents: List<Float?>) {
+        view.clearTuned()
+        if (cents.all { it == null }) {
+            view.hint = getString(R.string.hint_strum_failed)
+            return
+        }
+        view.showStrum(cents)
+        cents.forEachIndexed { i, c ->
+            if (c != null && abs(c) <= TunerView.IN_TUNE_CENTS) view.setTuned(i, true)
+        }
+        view.hint = getString(R.string.hint_strum_done)
+    }
+
     /** Circles a string once it has stayed in the green zone for a moment. */
     private fun trackTuned(match: Tuning.Match) {
         val now = SystemClock.uptimeMillis()
@@ -219,6 +249,7 @@ class MainActivity : Activity() {
 
     private fun toggleLock(index: Int) {
         if (tuning.isChromatic) return
+        if (strumMode) setStrumMode(false) // go on to fine-tune the tapped string
         lockedString = if (lockedString == index) -1 else index
         view.lockedString = lockedString
         steadyString = -1
@@ -227,6 +258,9 @@ class MainActivity : Activity() {
     private fun applySettings() {
         lockedString = -1
         steadyString = -1
+        if (!canStrum()) strumMode = false
+        view.strumAvailable = canStrum()
+        view.strumMode = strumMode
         view.clearTuned()
         view.lockedString = -1
         view.instrumentName = instrument.name
@@ -258,6 +292,7 @@ class MainActivity : Activity() {
             tuning = instrument.tunings[which]
             prefs.edit().putString(tuningKey(instrument), tuning.name).apply()
             applySettings()
+            if (hasMicPermission()) startListening()
         }
     }
 
@@ -268,6 +303,7 @@ class MainActivity : Activity() {
             referenceHz = values[which]
             prefs.edit().putInt(KEY_REFERENCE, referenceHz).apply()
             applySettings()
+            if (hasMicPermission()) startListening()
         }
     }
 

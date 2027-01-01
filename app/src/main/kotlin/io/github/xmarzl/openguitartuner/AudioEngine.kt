@@ -9,7 +9,14 @@ import android.os.Looper
 import kotlin.concurrent.thread
 
 /** Records from the microphone and reports the detected pitch on the main thread. */
-class AudioEngine(lowRange: Boolean, private val onPitch: (Float?) -> Unit) {
+class AudioEngine(
+    lowRange: Boolean,
+    /** Set to listen for whole strums instead of single notes: the strings' target pitches. */
+    private val strumTargets: FloatArray? = null,
+    private val onStrumStart: () -> Unit = {},
+    private val onStrum: (List<Float?>) -> Unit = {},
+    private val onPitch: (Float?) -> Unit = {},
+) {
 
     // Bass notes have long periods: they need a longer window and a lower filter cut-off.
     private val window = if (lowRange) 8192 else 4096
@@ -65,6 +72,9 @@ class AudioEngine(lowRange: Boolean, private val onPitch: (Float?) -> Unit) {
     }
 
     private fun loop(record: AudioRecord) {
+        val strumAnalyzer = strumTargets?.let { StrumAnalyzer(SAMPLE_RATE, it) }
+        val strumCapture = StrumCapture(StrumAnalyzer.LENGTH)
+        val hop = FloatArray(HOP)
         val detector = PitchDetector(SAMPLE_RATE, window, minFrequency)
         val chunk = ShortArray(HOP)
         val samples = FloatArray(window)
@@ -91,6 +101,20 @@ class AudioEngine(lowRange: Boolean, private val onPitch: (Float?) -> Unit) {
                     previousOut = highPass * (previousOut + x - previousIn)
                     previousIn = x
                     samples[window - HOP + i] = previousOut
+                }
+
+                if (strumAnalyzer != null) {
+                    samples.copyInto(hop, 0, window - HOP, window)
+                    val wasCapturing = strumCapture.isCapturing
+                    val chord = strumCapture.feed(hop)
+                    if (strumCapture.isCapturing && !wasCapturing) {
+                        mainHandler.post { if (running) onStrumStart() }
+                    }
+                    if (chord != null) {
+                        val cents = strumAnalyzer.analyze(chord)
+                        mainHandler.post { if (running) onStrum(cents) }
+                    }
+                    continue
                 }
 
                 val pitch = detector.detect(samples)

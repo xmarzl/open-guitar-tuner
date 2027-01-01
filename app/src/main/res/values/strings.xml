@@ -25,4 +25,9 @@
     <string name="update_allow">Installation erlauben, dann hier tippen</string>
     <string name="update_install_failed">Update fehlgeschlagen (%1$s) – tippen zum Herunterladen</string>
     <string name="update_no_answer">keine Antwort</string>
+    <string name="strum_button">Alle Saiten</string>
+    <string name="hint_strum">Alle leeren Saiten einmal anschlagen …</string>
+    <string name="hint_strum_ringing">Klingen lassen …</string>
+    <string name="hint_strum_done">Nochmal anschlagen oder Saite antippen zum Feinstimmen</string>
+    <string name="hint_strum_failed">Nichts erkannt – nochmal kräftiger anschlagen</string>
 </resources>

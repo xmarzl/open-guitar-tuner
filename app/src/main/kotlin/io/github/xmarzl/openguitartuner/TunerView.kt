@@ -54,6 +54,24 @@ class TunerView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Whether the "all strings" button is offered. */
+    var strumAvailable: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                layoutAndPaintBackground()
+            }
+        }
+
+    /** Strum mode: every string gets its own small bar instead of the one wide bar. */
+    var strumMode: Boolean = false
+        set(value) {
+            if (field != value) strumModeSince = SystemClock.uptimeMillis()
+            field = value
+            strumCents = null
+            invalidate()
+        }
+
     /** Shown while no note sounds. */
     var hint: String = ""
         set(value) { field = value; invalidate() }
@@ -73,6 +91,7 @@ class TunerView(context: Context) : View(context) {
     var onBodyClick: (() -> Unit)? = null
     var onFooterClick: (() -> Unit)? = null
     var onThemeClick: (() -> Unit)? = null
+    var onStrumClick: (() -> Unit)? = null
 
     private val dp = resources.displayMetrics.density
     private val serif = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
@@ -83,6 +102,7 @@ class TunerView(context: Context) : View(context) {
     private val labelTuning = context.getString(R.string.label_tuning)
     private val labelHertz = context.getString(R.string.label_hertz)
     private val labelHigh = context.getString(R.string.too_high)
+    private val labelStrum = context.getString(R.string.strum_button)
     private val labelLow = context.getString(R.string.too_low)
 
     private var insetTop = 0f
@@ -92,6 +112,11 @@ class TunerView(context: Context) : View(context) {
     private val chips = Array(3) { RectF() }
     private val strip = RectF()
     private val themeButton = RectF()
+    private val strumButton = RectF()
+    private var strumLoop = Path()
+    private var strumModeSince = 0L
+    private var strumCents: List<Float?>? = null
+    private var strumPos = FloatArray(0)
     private var stringRadius = 0f
     private var numberSize = 0f
 
@@ -131,6 +156,13 @@ class TunerView(context: Context) : View(context) {
         frequency = hz
         activeString = stringIndex
         cents = centsOff
+        invalidate()
+    }
+
+    /** Shows the result of a strum: cents per string, null where a string was not heard. */
+    fun showStrum(cents: List<Float?>) {
+        if (strumCents == null) strumPos = FloatArray(cents.size) { 0.5f }
+        strumCents = cents
         invalidate()
     }
 
@@ -201,6 +233,9 @@ class TunerView(context: Context) : View(context) {
         themeButton.set(w - 14 * dp - button, chips[2].bottom + 10 * dp, w - 14 * dp, chips[2].bottom + 10 * dp + button)
 
         // The colour scale fills the whole screen; this is the part the bar travels through.
+        strumButton.set(14 * dp, themeButton.top, 14 * dp + 112 * dp, themeButton.bottom)
+        strumLoop = scribbledFrame(strumButton)
+
         strip.set(0f, chips[0].bottom + 30 * dp, w, stringY(0) - stringRadius - 64 * dp)
         numberSize = minOf(w * 0.5f, 230 * dp) * 0.27f
         circles = List(stringCount) { scribbledCircle(stringX(it), stringY(it), stringRadius, it) }
@@ -240,6 +275,25 @@ class TunerView(context: Context) : View(context) {
         return path
     }
 
+    /** A hand-drawn rounded outline that runs a little past its own start. */
+    private fun scribbledFrame(rect: RectF): Path {
+        val rnd = Random(61)
+        val base = Path()
+        val r = rect.height() / 2
+        base.addRoundRect(rect, r, r, Path.Direction.CW)
+        val measure = PathMeasure(base, false)
+        val steps = 40
+        val point = FloatArray(2)
+        val path = Path()
+        for (k in 0..steps) {
+            measure.getPosTan((measure.length * k * 1.06f / steps) % measure.length, point, null)
+            val x = point[0] + (rnd.nextFloat() - 0.5f) * 2 * dp
+            val y = point[1] + (rnd.nextFloat() - 0.5f) * 2 * dp
+            if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        return path
+    }
+
     // ---------------------------------------------------------------- static watercolour layer
 
     private fun paintBackground(c: Canvas, w: Float, h: Float) {
@@ -264,6 +318,10 @@ class TunerView(context: Context) : View(context) {
 
         wc.wash(c, themeButton, themeButton.width() / 2, null, p.patchRgb, p.patchStrength, grain, rnd)
 
+        if (strumAvailable) {
+            wc.wash(c, strumButton, strumButton.height() / 2, null, p.patchRgb, p.patchStrength, grain, rnd)
+        }
+
         val dot = RectF()
         for (i in 0 until stringCount) {
             val cx = stringX(i)
@@ -283,8 +341,12 @@ class TunerView(context: Context) : View(context) {
         drawChip(canvas, chips[1], labelTuning, tuningName)
         drawChip(canvas, chips[2], labelHertz, "$referenceHz Hz")
         drawScale(canvas)
-        var animating = drawBar(canvas)
-        drawFrequency(canvas)
+        var animating = if (strumMode) {
+            drawStrumBars(canvas)
+        } else {
+            drawBar(canvas).also { drawFrequency(canvas) }
+        }
+        animating = drawStrumButton(canvas) || animating
         animating = drawStrings(canvas) || animating
         drawMessage(canvas)
         drawFooter(canvas)
@@ -357,6 +419,64 @@ class TunerView(context: Context) : View(context) {
         return abs(target - barPos) > 0.0005f || abs(targetAlpha - barAlpha) > 0.01f
     }
 
+    private fun drawStrumButton(c: Canvas): Boolean {
+        if (!strumAvailable) return false
+        textPaint.typeface = if (strumMode) serifBold else serif
+        textPaint.textSize = 16 * dp
+        textPaint.color = palette.ink
+        fitText(labelStrum, strumButton.width() - 22 * dp)
+        c.drawText(labelStrum, strumButton.centerX(), strumButton.centerY() + 5.5f * dp, textPaint)
+        return strumMode && drawLoop(c, strumLoop, palette.ink, strumModeSince)
+    }
+
+    /** One short brush stroke per string on the colour scale; true while they are moving. */
+    private fun drawStrumBars(c: Canvas): Boolean {
+        val half = minOf(slotWidth() * 0.4f, 34 * dp)
+        // Faint strings, so each stroke visibly belongs to the note below it.
+        linePaint.strokeWidth = 1.2f * dp
+        linePaint.color = withAlpha(palette.ink, 60)
+        for (i in 0 until stringCount) {
+            c.drawLine(stringX(i), strip.top + 34 * dp, stringX(i), strip.bottom, linePaint)
+        }
+
+        val result = strumCents ?: return false
+        var moving = false
+        for (i in 0 until minOf(result.size, stringCount)) {
+            val x = stringX(i)
+            val cents = result[i]
+            if (cents == null) {
+                textPaint.typeface = serifBold
+                textPaint.textSize = 20 * dp
+                drawHaloText(c, "?", x, strip.centerY() + 7 * dp, 3.5f * dp)
+                continue
+            }
+            val target = (0.5f - cents / 100f).coerceIn(0.08f, 0.97f)
+            strumPos[i] += (target - strumPos[i]) * 0.16f
+            if (abs(target - strumPos[i]) > 0.0005f) moving = true
+
+            val y = strip.top + strumPos[i] * strip.height()
+            val color = if (abs(cents) <= IN_TUNE_CENTS) palette.inTune else palette.ink
+            linePaint.color = withAlpha(color, 150)
+            linePaint.strokeWidth = 9 * dp
+            c.drawLine(x - half + 4 * dp, y, x + half - 4 * dp, y, linePaint)
+            linePaint.color = withAlpha(color, 200)
+            linePaint.strokeWidth = 5 * dp
+            c.drawLine(x - half + 6 * dp, y + 0.8f * dp, x + half - 7 * dp, y - 0.6f * dp, linePaint)
+
+            textPaint.typeface = serifBold
+            textPaint.textSize = 17 * dp
+            val text = signed(cents)
+            fitText(text, slotWidth() * 0.9f)
+            drawHaloText(c, text, x, y - 11 * dp, 3.5f * dp)
+        }
+        return moving
+    }
+
+    private fun signed(cents: Float): String {
+        val rounded = cents.roundToInt()
+        return (if (rounded > 0) "+" else if (rounded < 0) "−" else "±") + abs(rounded)
+    }
+
     /** The detected frequency and its distance in cents, always sitting in the green zone. */
     private fun drawFrequency(c: Canvas) {
         val hz = frequency
@@ -375,11 +495,9 @@ class TunerView(context: Context) : View(context) {
         c.drawText("Hz", cx, baseline + size * 0.44f, textPaint)
 
         if (hz != null) {
-            val rounded = cents.roundToInt()
-            val sign = if (rounded > 0) "+" else if (rounded < 0) "−" else "±"
             textPaint.typeface = serifBold
             textPaint.textSize = size * 0.4f
-            drawHaloText(c, "$sign${abs(rounded)} Cent", cx, baseline + size * 0.98f, 3.5f * dp)
+            drawHaloText(c, "${signed(cents)} Cent", cx, baseline + size * 0.98f, 3.5f * dp)
         }
     }
 
@@ -439,11 +557,12 @@ class TunerView(context: Context) : View(context) {
     }
 
     private fun drawMessage(c: Canvas) {
-        val text = warning.ifEmpty { if (frequency == null) hint else "" }
+        val isWarning = warning.isNotEmpty() && !strumMode // a strum needs its instructions visible
+        val text = if (isWarning) warning else if (frequency == null) hint else ""
         if (text.isEmpty()) return
-        textPaint.typeface = if (warning.isNotEmpty()) serifBold else serifItalic
+        textPaint.typeface = if (isWarning) serifBold else serifItalic
         textPaint.textSize = 15 * dp
-        textPaint.color = withAlpha(palette.ink, if (warning.isNotEmpty()) 235 else 190)
+        textPaint.color = withAlpha(palette.ink, if (isWarning) 235 else 200)
         fitText(text, width - 28 * dp)
         c.drawText(text, width / 2f, strip.bottom + 44 * dp, textPaint)
     }
@@ -498,6 +617,8 @@ class TunerView(context: Context) : View(context) {
                     else -> onHertzClick?.invoke()
                 }
                 x > themeButton.left - 8 * dp && y < themeButton.bottom + 8 * dp -> onThemeClick?.invoke()
+                strumAvailable && x < strumButton.right + 8 * dp && y < strumButton.bottom + 8 * dp ->
+                    onStrumClick?.invoke()
                 y > stringY(stringCount - 1) + stringRadius + 12 * dp -> onFooterClick?.invoke()
                 y > stringY(0) - stringRadius - 12 * dp -> {
                     val column = ((x - 16 * dp) / slotWidth()).toInt().coerceIn(0, perRow - 1)

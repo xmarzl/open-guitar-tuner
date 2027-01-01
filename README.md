@@ -11,6 +11,9 @@ Android-Gitarrenstimmgerät im Aquarell-Look. Vollbild, nur Hochformat.
 - **Saitenreihe:** Die Saite, die dem gemessenen Ton am nächsten liegt, wird hervorgehoben. Antippen
   hält eine Saite fest, dann wird nur gegen sie gemessen. Bleibt eine Saite kurz im grünen Bereich,
   wird sie von Hand eingekreist.
+- **Alle Saiten:** Alle leeren Saiten einmal anschlagen und klingen lassen – jede Saite bekommt ihren
+  eigenen Balken mit Cent-Wert. Die Saiten müssen auf etwa ±60 Cent vorgestimmt sein. Nicht für den
+  12-Saiter und „Chromatisch“.
 - **Reißwarnung:** Tunings, die Saiten zwei Halbtöne oder mehr über die Standardstimmung spannen,
   sind in der Auswahl und auf dem Hauptbildschirm markiert.
 - **Dunkles Aquarell:** Mond/Sonne rechts unter der oberen Leiste schaltet um; Voreinstellung ist der Systemmodus.
